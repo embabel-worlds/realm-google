@@ -1,0 +1,26 @@
+# The questions people type at the Drive app's box, with what a right answer must hold. Run against
+# the sample folder (tests/samples, granted as the folder 'samples' and indexed) through
+# kg_ask with scope 'files', the way the app asks. Ground truth is the sample documents.
+- question: "Show me documents with non-competes"
+  expect:
+    rowsMention: ["Tomas Varga", "Dana Whitlock", "Priya Nandakumar"]
+    rowsDoNotMention: ["Beta Labs"]            # a non-solicitation alone is not a non-compete
+- question: "Do I have any documents under Delaware law?"
+  expect:
+    rowsMention: ["Acme", "Beta Labs"]
+    rowsDoNotMention: ["Board meeting"]        # "Delaware flip" is not a governing law
+- question: "What's the most recent contract document between Larkspur and Tomas?"
+  expect:
+    firstRowMentions: ["1 June 2026"]
+- question: "What are the key points in our non-competes?"
+  expect:
+    rowsMention: ["12", "6", "Australia"]
+- question: "Who do we have most executed agreements with?"
+  expect:
+    matchesView: { name: ExecutedAgreementsByCounterparty, column: signed }
+- question: "What are the emails of people we have agreements with?"
+  expect:
+    rowsMention: ["tomas.varga@example.com", "jane.smith@acme.example", "ops@betalabs.example", "dana.whitlock@example.com", "priya@nandakumar.example"]
+- question: "How does Tomas's non compete compare with Priya's?"
+  expect:
+    rowsMention: ["12", "6", "United States", "New Zealand"]

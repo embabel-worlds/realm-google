@@ -1,0 +1,9 @@
+# The person's files and what they say: every store a realm brings (the person's folders, Google
+# Drive), the agreements read from them, and the clauses realm-legal reads. The Drive app asks
+# within this scope, so its questions are written against these realms and their views.
+name: files
+displayName: Files
+description: "Your files wherever they live, and what your agreements say"
+icon: "📁"
+realms: [google, realm-legal]
+builtins: [documents, views]

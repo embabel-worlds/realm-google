@@ -1,0 +1,103 @@
+# Searching every file the person has, wherever it lives, with the same two layers for every store:
+#
+#   indexed  FileSearch (meaning) and FileSearchWords (exact words): the files that were indexed,
+#            Documents tagged 'file', with the passage that matched. Drive files are uri
+#            'drive://<id>', files in the person's own folders 'folder://<path>'.
+#   live     FileSearchLive: every store's own search, asked now, whether or not a file is indexed:
+#            a word search through the person's folders, and Drive's full-text search. No passage
+#            from Drive; the matching lines from a text file in a folder.
+#
+# A file found both ways is the same file: its index uri is 'drive://' + its Drive id, or
+# 'folder://' + its path.
+
+- name: FileSearch
+  description: >-
+    Files ABOUT a topic or question, by meaning, from every indexed file (the person's own folders
+    and Google Drive): the passage that matched, its score and rank, the file's index uri, where it
+    lives ('drive' or 'folder') and its path or Drive id. Finds a file whose words differ from the
+    question's. Covers indexed files only; FileSearchLive covers every file. For what agreements
+    SAY (which have a non-compete, which law governs them, who they are with, whether signed), use
+    the agreement views instead (NonCompetes, AgreementsByLaw, AgreementsWith, Agreements): they
+    read each contract's terms, where this only finds passages that resemble the words.
+  params:
+    q: { type: string, description: "What to look for: a topic, a question, a phrase." }
+  cypher: |
+    MATCH (:Concept {value: $q})-[r:RELEVANT_TO]->(d:Document)
+    WHERE 'file' IN d.tags
+    RETURN d.uri AS uri, d.title AS title, r.snippet AS snippet, r.score AS score, r.rank AS rank, r.mode AS mode,
+           CASE WHEN d.uri STARTS WITH 'drive://' THEN 'drive' ELSE 'folder' END AS store,
+           CASE WHEN d.uri STARTS WITH 'drive://' THEN substring(d.uri, 8) END AS fileId,
+           CASE WHEN d.uri STARTS WITH 'folder://' THEN substring(d.uri, 9) END AS path,
+           d.ingestionTimestamp AS indexedAt
+    ORDER BY rank
+
+- name: FileSearchWords
+  description: >-
+    Indexed files, local or Drive, that CONTAIN the exact words, with the passage: for a name, a
+    number, an id or a phrase that must appear as written.
+  params:
+    q: { type: string, description: "The words that must appear." }
+  cypher: |
+    MATCH (:Concept {value: $q})-[r:RELEVANT_TO {via: 'keyword'}]->(d:Document)
+    WHERE 'file' IN d.tags
+    RETURN d.uri AS uri, d.title AS title, r.snippet AS snippet, r.score AS score, r.rank AS rank,
+           CASE WHEN d.uri STARTS WITH 'drive://' THEN 'drive' ELSE 'folder' END AS store,
+           CASE WHEN d.uri STARTS WITH 'drive://' THEN substring(d.uri, 8) END AS fileId,
+           CASE WHEN d.uri STARTS WITH 'folder://' THEN substring(d.uri, 9) END AS path,
+           d.ingestionTimestamp AS indexedAt
+    ORDER BY rank
+
+- name: FileSearchLive
+  description: >-
+    Every file the person has whose text or name contains the words, from each store's own search
+    asked now: their folders (text files; the matching lines) and Google Drive (Drive's full-text
+    search, which also reads PDFs and Office files, without a passage). Whether or not a file is
+    indexed. A store that cannot be reached is said in the warnings; the others still answer.
+  params:
+    q: { type: string, description: "The words to look for." }
+  cypher: |
+    MATCH (:Concept {value: $q})-[r:RELEVANT_TO {via: 'keyword'}]->(f:File)
+    RETURN CASE WHEN f.fileId IS NOT NULL THEN 'drive://' + f.fileId ELSE 'folder://' + f.path END AS uri,
+           CASE WHEN f.fileId IS NOT NULL THEN 'drive' ELSE 'folder' END AS store,
+           f.fileId AS fileId, f.path AS path, f.name AS title, f.kind AS kind, f.mimeType AS mimeType, f.ext AS ext,
+           f.ownerName AS owner, f.ownedByMe AS mine, f.modifiedAt AS modifiedAt, f.sizeBytes AS sizeBytes,
+           f.parentId AS parentId, f.url AS url, f.iconLink AS icon, f.content AS lines, r.rank AS rank
+    ORDER BY rank
+
+- name: FilesUnder
+  description: >-
+    The files under a path in the person's own folders, at any depth ('samples/contracts' finds
+    'samples/contracts/executed/x.docx' too): path, name, extension, size, when changed. For
+    indexing a local folder, or listing one.
+  params:
+    prefix: { type: string, description: "A folder path, e.g. 'samples/contracts'." }
+  cypher: |
+    MATCH (me:AssistantUser)-[:HAS_FILE]->(f:LocalFile)
+    WHERE f.path STARTS WITH $prefix + '/'
+    RETURN 'folder://' + f.path AS uri, f.path AS path, f.name AS title, f.ext AS ext, f.sizeBytes AS sizeBytes,
+           f.modifiedAt AS modifiedAt, f.url AS url
+    ORDER BY path
+
+- name: LocalFolders
+  description: "The person's own named folders and the folders inside them, with how many files each holds directly."
+  cypher: |
+    MATCH (me:AssistantUser)-[:HAS_FOLDER]->(d:Folder)
+    RETURN d.path AS path, d.name AS title, d.depth AS depth, d.fileCount AS files, d.sizeBytes AS sizeBytes
+    ORDER BY path
+
+- name: FileClauses
+  description: >-
+    The clauses of one indexed file, local or Drive, as realm-legal reads them from its text: each
+    verbatim, typed by its CUAD category (Non-Compete, Governing Law, Cap On Liability, …), with
+    its section and short answer. Read once per version of the file. Empty when realm-legal is not
+    installed or the file is not a contract.
+  params:
+    uri: { type: string, description: "The file's index uri: 'drive://<id>' or 'folder://<path>'." }
+    title: { type: string, description: "The file's name, which finds its Document." }
+  cypher: |
+    MATCH (:Concept {value: $title})-[:RELEVANT_TO {via: 'keyword'}]->(d:Document)
+    WHERE d.uri = $uri
+    OPTIONAL MATCH (d)-[:HAS_CLAUSES]->(c:Clause)
+    WITH c WHERE c IS NOT NULL
+    RETURN c.category AS category, c.name AS name, c.section AS section, c.answer AS answer, c.text AS text
+    ORDER BY category

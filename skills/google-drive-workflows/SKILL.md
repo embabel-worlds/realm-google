@@ -1,9 +1,68 @@
 ---
 name: google-drive-workflows
-description: Google Drive workflows — finding files via the search query language (q parameter), reading and writing file metadata and content, exporting Google-native files (Docs/Sheets/Slides) to PDF/DOCX/XLSX/CSV, copying, and sharing via permissions. Activate this skill BEFORE making any Drive call when the user asks about finding, listing, sharing, copying, downloading, or exporting Google Drive files.
+description: Google Drive — finding files by meaning, by their words or by name, kind, owner, folder and date; reading a file's text; keeping Drive indexed for search; and, when nothing higher-level fits, the raw Drive API (query language, export, copy, share). Activate this skill BEFORE any Drive question or call.
 ---
 
 # Google Drive Workflows
+
+## Start here: Drive is files in the graph, and an index
+
+Most Drive questions are answered without a raw API call. Reach for these first, in this order.
+
+| The question | Use |
+|---|---|
+| "Find my docs ABOUT X", "where did I write about Y" | view `DriveSearch {q}`: indexed files by meaning, with the passage (`snippet`) |
+| "Which files MENTION <name / number / phrase>" | view `DriveSearchWords {q}` (indexed), and `DriveSearchLive {q}` (all of Drive, Drive's own search, no passage) |
+| "What changed this week", "what did I open lately" | view `DriveRecent {since}`; `since` is an ISO date-time you compute |
+| Starred, folders, what is in a folder | views `DriveStarred`, `DriveFolders {name}`, `DriveFolder {folderId}` |
+| Anything by name, kind, owner, date, sharing | Cypher on `(me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)` with a filter Drive can apply: `toLower(f.name) CONTAINS`, `f.kind = 'doc'`, `f.modifiedAt > '<ISO literal>'`, `f.starred`, `f.ownedByMe` |
+| What a file says | `gateway.driveIndex.read({fileId})`, or `f.text()` on a GoogleDriveFile: Markdown, a Sheet one table per tab |
+| Make files searchable by meaning | `gateway.driveIndex.indexFiles({fileIds})`, `indexFolder({folderId})`, or `sync({days})` for what the person opened, changed or starred lately |
+| Is the answer current | `gateway.driveIndex.status({fileIds})`: indexed, stale (changed in Drive since), never, unreadable |
+
+Rules that keep answers right:
+
+- **A GoogleDriveFile is a File.** It carries `:File`, its `path` is `'drive/<name>'`, and it fills
+  File's properties (`name`, `ext`, `url`, `sizeBytes`, `modifiedAt`, `createdAt`). `f.kind` is the
+  plain word for its type: doc, sheet, slides, folder, pdf, word, excel, powerpoint, image, text.
+- **Never list the whole Drive.** The `HAS_DRIVE_FILE` door refuses a query with no filter Drive can
+  apply. Name, kind, dates compared with a string literal, starred and ownership all go to Drive.
+- **Meaning search covers indexed files only.** When `DriveSearch` is empty and `DriveSearchLive`
+  is not, the files exist but are not indexed: say so and offer to index them, do not answer
+  "nothing found". An indexed Document has uri `drive://<fileId>` and tag `drive`.
+- **PDF, Word, Excel and PowerPoint text is not read yet.** Drive's own search still finds them;
+  say that their content was not read rather than summarising a name.
+- **Stale is not wrong, but say it.** If `status` says stale, the index holds an older version:
+  index it again before quoting it, or say the quote is from the version of `heldVersion`.
+
+### Every store, one vocabulary
+
+Drive files and the files in the person's own folders are both `File`s (`LocalFile`,
+`GoogleDriveFile`): `(me)-[:HAS_FILE]->(f:File)` and `(:Concept)-[:RELEVANT_TO {via:'keyword'}]->(f:File)`
+are answered by every store. Each store has the same two layers:
+
+- **live**: metadata, filters and word search, asked of the store now (`FileSearchLive`);
+- **indexed**: meaning and exact-word search with passages (`FileSearch`, `FileSearchWords`), over
+  Documents tagged `file`, uri `drive://<id>` or `folder://<path>`. Index a local file with
+  `gateway.ingest.document({folderPath, uri: 'folder://' + path, tags: ['file','folder'], …})`.
+
+### Agreements and clauses
+
+What a contract says is read once when it is indexed:
+
+- `FileAgreement` holds the document-level facts: parties, counterparty, signed or draft, governing
+  law, dates, emails, and the non-compete as fields (`restraintMonths`, `restraintTerritories`,
+  `restraintActivity`).
+- realm-legal's `Clause` holds each clause verbatim, by its CUAD category (`FileClauses`).
+
+Answer with the views: `NonCompetes`, `AgreementsByLaw {law}`, `AgreementsWith {party}`,
+`ExecutedAgreementsByCounterparty`, `AgreementContacts`, `CompareNonCompetes {a, b}`. On a
+`FileAgreement` object, `a.restraint()` and `a.compareRestraint({other: b})` give the comparison as
+facts with reasons. **When you use `kg.ask` for a file or agreement question, pass
+`scope: 'files'`**; without it a word like "documents" routes the question away from the agreements.
+
+The raw API below is for what none of this covers: sharing, copying, export to PDF or Office,
+uploads, and moves.
 
 ## Namespace
 

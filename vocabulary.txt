@@ -1,0 +1,35 @@
+# What this realm holds, by the words a question uses for it: files, wherever they live, and the
+# agreements among them. Routes a question that names one of these to this realm.
+agreement
+agreements
+contract
+contracts
+deed
+deeds
+nda
+non-disclosure agreement
+non-compete
+non-competes
+noncompete
+restraint
+restraint of trade
+non-solicitation
+governing law
+jurisdiction
+executed
+signed
+unsigned
+draft
+counterparty
+counterparties
+signatory
+signatories
+contractor agreement
+advisor agreement
+option grant
+google drive
+drive
+file
+files
+folder
+folders

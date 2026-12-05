@@ -61,21 +61,21 @@
       auth: bearer
       account-id-field: sub
       display-name-field: email
-  # operation-ids match the canonicalised spec form: dots in the
-  # spec's operationIds get sanitised to underscores; for the apis.yml
-  # allowlist we use slashes (which the framework's canonicalOpId
-  # already normalises to underscore) — same pattern as pack-github
-  # uses (`issues/list-for-repo`).
+  # operation-ids are the spec's own operationIds, exactly as written
+  # (`files.list`). An approved realm's API reader matches them as written
+  # and refuses the whole entry on any other spelling, which leaves the
+  # realm's handlers with no `drive` namespace at all.
   operation-ids:
-    - spreadsheets/create
-    - spreadsheets/get
-    - spreadsheets/batchUpdate
-    - spreadsheets/values/get
-    - spreadsheets/values/batchGet
-    - spreadsheets/values/update
-    - spreadsheets/values/append
-    - spreadsheets/values/batchUpdate
-    - spreadsheets/values/clear
+    - spreadsheets.get
+    - spreadsheets.values.get
+    - spreadsheets.values.batchGet
+  write-operation-ids:
+    - spreadsheets.create
+    - spreadsheets.batchUpdate
+    - spreadsheets.values.update
+    - spreadsheets.values.append
+    - spreadsheets.values.batchUpdate
+    - spreadsheets.values.clear
 
 - url: drive-v3.json
   name: drive
@@ -95,14 +95,15 @@
       account-id-field: sub
       display-name-field: email
   operation-ids:
-    - files/list
-    - files/get
-    - files/create
-    - files/update
-    - files/copy
-    - files/export
-    - permissions/list
-    - permissions/create
+    - files.list
+    - files.get
+    - files.export
+    - permissions.list
+  write-operation-ids:
+    - files.create
+    - files.update
+    - files.copy
+    - permissions.create
 
 - url: docs-v1.json
   name: docs
@@ -122,6 +123,7 @@
       account-id-field: sub
       display-name-field: email
   operation-ids:
-    - documents/create
-    - documents/get
-    - documents/batchUpdate
+    - documents.get
+  write-operation-ids:
+    - documents.create
+    - documents.batchUpdate

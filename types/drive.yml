@@ -1,0 +1,139 @@
+# Google Drive as files. A GoogleDriveFile IS a File: it carries :File beside its own label, and
+# fills File's properties (path, name, ext, url, sizeBytes, modifiedAt, createdAt) from Drive's
+# own fields, so a question written for the user's files reads Drive the same way. Its path is
+# 'drive/<name>', the way a local file's starts with its folder's name: f.path STARTS WITH
+# 'drive/' means "in Google Drive".
+#
+# Nothing here is stored. A file materializes when a query reaches it, from Drive's files.list
+# under the signed-in user's own token, and is rolled back after. Content is not on the node:
+# search it through the Concept joins below (live, Drive's own full-text index), or through the
+# Document joins once the file is indexed (drive_index), which is where meaning-based search,
+# snippets and answers from the text live.
+- name: GoogleDriveFile
+  parents: [File]
+  userAnchor: false
+  description: >-
+    A file in the signed-in user's Google Drive: a Doc, Sheet, Slides deck, PDF, upload or
+    folder, fetched on demand. Also a File: f.path is 'drive/<name>', so f.path STARTS WITH
+    'drive/' is "in Google Drive". Reach it from (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f), from a
+    folder, from its owner, or from a Concept (content search). The node is metadata only: for
+    what a file SAYS, search Documents (indexed Drive files have uri 'drive://<id>') or the
+    Concept keyword join here. "My docs" means any type: agreements and reports are often
+    uploaded PDFs or Word files, so never add a kind or mimeType filter the user did not ask for.
+  virtualJoins:
+    # The same door as every File's: (me)-[:HAS_FILE]->(f:File) reaches Drive beside the local folders.
+    - anchorLabel: AssistantUser
+      relationship: HAS_FILE
+      keyField: id
+      recordKeyField: ownerUserId
+      producer: driveFiles
+      description: >-
+        The signed-in user's Google Drive files as Files, beside the files in their own folders:
+        Drive's are the ones whose path starts with 'drive/'. Narrow with a filter Drive applies
+        itself (name, kind, dates as string literals, starred, ownedByMe).
+      maxFanoutTotal: 5000
+    - anchorLabel: AssistantUser
+      relationship: HAS_DRIVE_FILE
+      keyField: id
+      recordKeyField: ownerUserId
+      producer: driveFiles
+      description: >-
+        The signed-in user's Drive files, theirs and shared with them. Always narrow with a filter
+        Drive can apply itself: toLower(f.name) CONTAINS '<lowercase term>', f.kind = '<kind>',
+        f.mimeType = '…', f.modifiedAt or f.createdAt compared with an ISO-8601 string literal
+        (f.modifiedAt > '2026-06-15T00:00:00'), f.starred = true, f.ownedByMe. With none of these
+        the query is refused as too broad rather than listing the whole Drive. "Shared with me" is
+        f.ownedByMe = false; "who shared the most with me" groups by f.ownerName in one call.
+      maxFanoutTotal: 5000
+    - anchorLabel: Person
+      relationship: OWNS_DRIVE_FILE
+      keyField: primaryEmail
+      recordKeyField: ownerEmail
+      producer: driveFilesByOwner
+      description: >-
+        Files OWNED by this person that the user can see: "shared with me by <person>". Anchor a
+        (p:Person) narrowed by name. Ownership only; a person merely MENTIONED in files is content
+        search: (:Concept {value:'<name>'})-[:RELEVANT_TO {via:'keyword'}]->(f).
+    - anchorLabel: GoogleDriveFile
+      relationship: CONTAINS_FILE
+      keyField: id
+      recordKeyField: parentId
+      producer: driveFilesInFolder
+      description: >-
+        The files directly inside a Drive folder (f.kind = 'folder'), one level; chain it to go
+        deeper. Find the folder first through HAS_DRIVE_FILE with toLower(f.name) CONTAINS and
+        f.kind = 'folder'.
+    - anchorLabel: Concept
+      relationship: RELEVANT_TO
+      via: keyword
+      keyField: value
+      recordKeyField: matchedFor
+      producer: driveContentKeyword
+      description: >-
+        Drive files whose TEXT or name contains the literal term, from Drive's own full-text
+        search, live, whether or not the file is indexed. Seed (:Concept {value:'<term>'}) and pin
+        via:'keyword'. The match is the filter: do not add a name or type filter the user did not
+        ask for. r.rank is Drive's order.
+    - anchorLabel: Concept
+      relationship: RELEVANT_TO
+      via: agentic-rag
+      keyField: value
+      recordKeyField: matchedFor
+      producer: driveContentAgentic
+      description: >-
+        Drive files ABOUT an idea whose exact words may not appear: the idea is widened into a few
+        literal terms, each searched with Drive's full-text search; r.probe says which term
+        matched. Still word matching underneath; meaning-based search is over indexed Documents.
+  properties:
+    id:
+      description: "Google Drive file id, the node identity. An indexed file's Document has uri 'drive://' + f.id."
+      metadata:
+        identity: "true"
+    fileId: "The Drive file id again, as a plain property: what a GoogleDriveFile's methods (f.text(), f.index(), f.indexState()) and drive_index calls take."
+    path: "'drive/' + the file's name: f.path STARTS WITH 'drive/' means in Google Drive. Not unique: two files can share a name; f.id is the identity."
+    name: "The file's name as shown in Drive."
+    ext: "Lower-case extension without the dot when the name has one ('pdf', 'docx'); absent for Google Docs, Sheets and Slides, which have none. Use f.kind for those."
+    kind: "What the file is, in plain words: 'doc', 'sheet', 'slides', 'folder', 'pdf', 'form', 'drawing', 'image', 'video', 'audio', 'text', 'word', 'excel', 'powerpoint', 'archive' or 'other'. Filter with f.kind = 'doc'."
+    mimeType: "Drive's MIME type. A Doc is 'application/vnd.google-apps.document', a Sheet '…spreadsheet', Slides '…presentation', a folder '…folder'. Prefer f.kind."
+    url: "The link that opens the file in Drive. Return it when the user wants to open the file."
+    sizeBytes:
+      type: long
+      description: "Size in bytes, a number. Absent for Google Docs, Sheets, Slides and folders, which Drive does not size."
+    modifiedAt: "When the file last changed, ISO-8601. Compare with a string literal (f.modifiedAt > '2026-06-15T00:00:00') so Drive applies the window itself."
+    createdAt: "When the file was created, ISO-8601; compare with a string literal."
+    viewedByMeAt: "When the user last opened it, ISO-8601; absent if never. 'Recently opened' sorts by this."
+    ownedByMe: "true when the user owns the file, false when it was shared with them."
+    ownerName: "The owner's display name. Group by it for 'who shares the most with me'."
+    ownerEmail: "The owner's email."
+    lastModifiedByName: "Who made the latest change."
+    starred: "true when the user starred it."
+    parentId: "The id of the folder it is in (the first, when Drive lists several)."
+    description: "The description the owner gave the file in Drive, if any."
+    iconLink: "Drive's small icon for the file's type, a URL."
+    thumbnailLink: "A short-lived thumbnail URL Drive gives for files it can preview; absent otherwise."
+  examples:
+    - q: "my Google Docs about the board meeting that changed this month"
+      cypher: |
+        MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
+        WHERE f.kind = 'doc' AND toLower(f.name) CONTAINS 'board' AND f.modifiedAt > '2026-12-01T00:00:00'
+        RETURN f.name, f.url, f.modifiedAt ORDER BY f.modifiedAt DESC
+    - q: "which files in my Drive mention the renewal"
+      cypher: |
+        MATCH (:Concept {value:'renewal'})-[r:RELEVANT_TO {via:'keyword'}]->(f:GoogleDriveFile)
+        RETURN f.name, f.kind, f.url, r.rank ORDER BY r.rank
+    - q: "who shared the most spreadsheets with me"
+      cypher: |
+        MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
+        WHERE f.kind = 'sheet' AND f.ownedByMe = false
+        RETURN f.ownerName AS person, count(f) AS files ORDER BY files DESC LIMIT 10
+    - q: "what is in my Invoices folder"
+      cypher: |
+        MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(d:GoogleDriveFile)
+        WHERE d.kind = 'folder' AND toLower(d.name) CONTAINS 'invoices'
+        MATCH (d)-[:CONTAINS_FILE]->(f:GoogleDriveFile)
+        RETURN d.name, f.name, f.kind, f.modifiedAt ORDER BY f.modifiedAt DESC
+    - q: "my starred files"
+      cypher: |
+        MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
+        WHERE f.starred = true
+        RETURN f.name, f.kind, f.url

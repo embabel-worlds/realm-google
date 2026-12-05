@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-10-20T11:18:52.307Z",
+  "generatedAt": "2026-12-05T22:04:13.133Z",
   "entries": [
     {
       "namespace": "docs_editor",
@@ -30,7 +30,7 @@
                       "type": "string"
                     },
                     "op": {
-                      "oneOf": [
+                      "anyOf": [
                         {
                           "type": "object",
                           "properties": {
@@ -48,7 +48,7 @@
                               "type": "string"
                             },
                             "occurrence": {
-                              "oneOf": [
+                              "anyOf": [
                                 {
                                   "type": "number"
                                 },
@@ -90,34 +90,13 @@
                               "type": "object",
                               "properties": {
                                 "bold": {
-                                  "oneOf": [
-                                    {
-                                      "type": "undefined"
-                                    },
-                                    {
-                                      "type": "undefined"
-                                    }
-                                  ]
+                                  "type": "boolean"
                                 },
                                 "italic": {
-                                  "oneOf": [
-                                    {
-                                      "type": "undefined"
-                                    },
-                                    {
-                                      "type": "undefined"
-                                    }
-                                  ]
+                                  "type": "boolean"
                                 },
                                 "underline": {
-                                  "oneOf": [
-                                    {
-                                      "type": "undefined"
-                                    },
-                                    {
-                                      "type": "undefined"
-                                    }
-                                  ]
+                                  "type": "boolean"
                                 },
                                 "link": {
                                   "type": "string"
@@ -171,70 +150,30 @@
                               "type": "string"
                             },
                             "position": {
-                              "oneOf": [
-                                {
-                                  "type": "string",
-                                  "const": "Before"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "After"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "FirstChild"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "LastChild"
-                                }
+                              "type": "string",
+                              "enum": [
+                                "Before",
+                                "After",
+                                "FirstChild",
+                                "LastChild"
                               ]
                             },
                             "content": {
                               "type": "string"
                             },
                             "style": {
-                              "oneOf": [
-                                {
-                                  "type": "string",
-                                  "const": "Heading1"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading2"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading3"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading4"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading5"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading6"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Body"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Bullet"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Numbered"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Quote"
-                                }
+                              "type": "string",
+                              "enum": [
+                                "Heading1",
+                                "Heading2",
+                                "Heading3",
+                                "Heading4",
+                                "Heading5",
+                                "Heading6",
+                                "Body",
+                                "Bullet",
+                                "Numbered",
+                                "Quote"
                               ]
                             },
                             "reason": {
@@ -280,47 +219,18 @@
                               "type": "string"
                             },
                             "style": {
-                              "oneOf": [
-                                {
-                                  "type": "string",
-                                  "const": "Heading1"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading2"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading3"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading4"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading5"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Heading6"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Body"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Bullet"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Numbered"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "Quote"
-                                }
+                              "type": "string",
+                              "enum": [
+                                "Heading1",
+                                "Heading2",
+                                "Heading3",
+                                "Heading4",
+                                "Heading5",
+                                "Heading6",
+                                "Body",
+                                "Bullet",
+                                "Numbered",
+                                "Quote"
                               ]
                             },
                             "reason": {
@@ -348,23 +258,12 @@
                               "type": "string"
                             },
                             "position": {
-                              "oneOf": [
-                                {
-                                  "type": "string",
-                                  "const": "Before"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "After"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "FirstChild"
-                                },
-                                {
-                                  "type": "string",
-                                  "const": "LastChild"
-                                }
+                              "type": "string",
+                              "enum": [
+                                "Before",
+                                "After",
+                                "FirstChild",
+                                "LastChild"
                               ]
                             },
                             "reason": {
@@ -382,7 +281,7 @@
                       ]
                     },
                     "status": {
-                      "oneOf": [
+                      "anyOf": [
                         {
                           "type": "object",
                           "properties": {
@@ -621,7 +520,7 @@
           "edits": {
             "type": "array",
             "items": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "type": "object",
                   "properties": {
@@ -639,7 +538,7 @@
                       "type": "string"
                     },
                     "occurrence": {
-                      "oneOf": [
+                      "anyOf": [
                         {
                           "type": "number"
                         },
@@ -681,34 +580,13 @@
                       "type": "object",
                       "properties": {
                         "bold": {
-                          "oneOf": [
-                            {
-                              "type": "undefined"
-                            },
-                            {
-                              "type": "undefined"
-                            }
-                          ]
+                          "type": "boolean"
                         },
                         "italic": {
-                          "oneOf": [
-                            {
-                              "type": "undefined"
-                            },
-                            {
-                              "type": "undefined"
-                            }
-                          ]
+                          "type": "boolean"
                         },
                         "underline": {
-                          "oneOf": [
-                            {
-                              "type": "undefined"
-                            },
-                            {
-                              "type": "undefined"
-                            }
-                          ]
+                          "type": "boolean"
                         },
                         "link": {
                           "type": "string"
@@ -762,70 +640,30 @@
                       "type": "string"
                     },
                     "position": {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "const": "Before"
-                        },
-                        {
-                          "type": "string",
-                          "const": "After"
-                        },
-                        {
-                          "type": "string",
-                          "const": "FirstChild"
-                        },
-                        {
-                          "type": "string",
-                          "const": "LastChild"
-                        }
+                      "type": "string",
+                      "enum": [
+                        "Before",
+                        "After",
+                        "FirstChild",
+                        "LastChild"
                       ]
                     },
                     "content": {
                       "type": "string"
                     },
                     "style": {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "const": "Heading1"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading2"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading3"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading4"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading5"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading6"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Body"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Bullet"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Numbered"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Quote"
-                        }
+                      "type": "string",
+                      "enum": [
+                        "Heading1",
+                        "Heading2",
+                        "Heading3",
+                        "Heading4",
+                        "Heading5",
+                        "Heading6",
+                        "Body",
+                        "Bullet",
+                        "Numbered",
+                        "Quote"
                       ]
                     },
                     "reason": {
@@ -871,47 +709,18 @@
                       "type": "string"
                     },
                     "style": {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "const": "Heading1"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading2"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading3"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading4"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading5"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Heading6"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Body"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Bullet"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Numbered"
-                        },
-                        {
-                          "type": "string",
-                          "const": "Quote"
-                        }
+                      "type": "string",
+                      "enum": [
+                        "Heading1",
+                        "Heading2",
+                        "Heading3",
+                        "Heading4",
+                        "Heading5",
+                        "Heading6",
+                        "Body",
+                        "Bullet",
+                        "Numbered",
+                        "Quote"
                       ]
                     },
                     "reason": {
@@ -939,23 +748,12 @@
                       "type": "string"
                     },
                     "position": {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "const": "Before"
-                        },
-                        {
-                          "type": "string",
-                          "const": "After"
-                        },
-                        {
-                          "type": "string",
-                          "const": "FirstChild"
-                        },
-                        {
-                          "type": "string",
-                          "const": "LastChild"
-                        }
+                      "type": "string",
+                      "enum": [
+                        "Before",
+                        "After",
+                        "FirstChild",
+                        "LastChild"
                       ]
                     },
                     "reason": {
@@ -997,7 +795,7 @@
                   "type": "string"
                 },
                 "op": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -1015,7 +813,7 @@
                           "type": "string"
                         },
                         "occurrence": {
-                          "oneOf": [
+                          "anyOf": [
                             {
                               "type": "number"
                             },
@@ -1057,34 +855,13 @@
                           "type": "object",
                           "properties": {
                             "bold": {
-                              "oneOf": [
-                                {
-                                  "type": "undefined"
-                                },
-                                {
-                                  "type": "undefined"
-                                }
-                              ]
+                              "type": "boolean"
                             },
                             "italic": {
-                              "oneOf": [
-                                {
-                                  "type": "undefined"
-                                },
-                                {
-                                  "type": "undefined"
-                                }
-                              ]
+                              "type": "boolean"
                             },
                             "underline": {
-                              "oneOf": [
-                                {
-                                  "type": "undefined"
-                                },
-                                {
-                                  "type": "undefined"
-                                }
-                              ]
+                              "type": "boolean"
                             },
                             "link": {
                               "type": "string"
@@ -1138,70 +915,30 @@
                           "type": "string"
                         },
                         "position": {
-                          "oneOf": [
-                            {
-                              "type": "string",
-                              "const": "Before"
-                            },
-                            {
-                              "type": "string",
-                              "const": "After"
-                            },
-                            {
-                              "type": "string",
-                              "const": "FirstChild"
-                            },
-                            {
-                              "type": "string",
-                              "const": "LastChild"
-                            }
+                          "type": "string",
+                          "enum": [
+                            "Before",
+                            "After",
+                            "FirstChild",
+                            "LastChild"
                           ]
                         },
                         "content": {
                           "type": "string"
                         },
                         "style": {
-                          "oneOf": [
-                            {
-                              "type": "string",
-                              "const": "Heading1"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading2"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading3"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading4"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading5"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading6"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Body"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Bullet"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Numbered"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Quote"
-                            }
+                          "type": "string",
+                          "enum": [
+                            "Heading1",
+                            "Heading2",
+                            "Heading3",
+                            "Heading4",
+                            "Heading5",
+                            "Heading6",
+                            "Body",
+                            "Bullet",
+                            "Numbered",
+                            "Quote"
                           ]
                         },
                         "reason": {
@@ -1247,47 +984,18 @@
                           "type": "string"
                         },
                         "style": {
-                          "oneOf": [
-                            {
-                              "type": "string",
-                              "const": "Heading1"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading2"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading3"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading4"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading5"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Heading6"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Body"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Bullet"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Numbered"
-                            },
-                            {
-                              "type": "string",
-                              "const": "Quote"
-                            }
+                          "type": "string",
+                          "enum": [
+                            "Heading1",
+                            "Heading2",
+                            "Heading3",
+                            "Heading4",
+                            "Heading5",
+                            "Heading6",
+                            "Body",
+                            "Bullet",
+                            "Numbered",
+                            "Quote"
                           ]
                         },
                         "reason": {
@@ -1315,23 +1023,12 @@
                           "type": "string"
                         },
                         "position": {
-                          "oneOf": [
-                            {
-                              "type": "string",
-                              "const": "Before"
-                            },
-                            {
-                              "type": "string",
-                              "const": "After"
-                            },
-                            {
-                              "type": "string",
-                              "const": "FirstChild"
-                            },
-                            {
-                              "type": "string",
-                              "const": "LastChild"
-                            }
+                          "type": "string",
+                          "enum": [
+                            "Before",
+                            "After",
+                            "FirstChild",
+                            "LastChild"
                           ]
                         },
                         "reason": {
@@ -1349,7 +1046,7 @@
                   ]
                 },
                 "status": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -1448,6 +1145,905 @@
           "text",
           "revisionId"
         ]
+      }
+    },
+    {
+      "namespace": "drive_index",
+      "name": "indexFiles",
+      "description": "Index named Drive files now (`fileIds`, the GoogleDriveFile ids, at most 40). A file whose held version is Drive's current one is left as it is ('fresh') unless `force`. Each file's outcome: indexed, fresh, unreadable (with why), trashed or failed (with Drive's or the store's message).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "force": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fileIds"
+        ]
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "fileId": {
+              "type": "string"
+            },
+            "uri": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "indexed",
+                "fresh",
+                "unreadable",
+                "trashed",
+                "failed"
+              ]
+            },
+            "version": {
+              "type": "string"
+            },
+            "chars": {
+              "type": "number"
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fileId",
+            "uri",
+            "title",
+            "kind",
+            "outcome"
+          ]
+        }
+      }
+    },
+    {
+      "namespace": "drive_index",
+      "name": "indexFolder",
+      "description": "Index the readable files in one Drive folder: `folderId` from a GoogleDriveFile whose kind is 'folder' (f.id). `depth` 0 is the folder itself, 1 adds its subfolders, up to 3 (default 1). At most `limit` files (default 200), at most 40 exported per call; call again for `deferred`. `force` re-exports files whose held version is current.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folderId": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "force": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "folderId"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "number"
+          },
+          "indexed": {
+            "type": "number"
+          },
+          "fresh": {
+            "type": "number"
+          },
+          "unreadable": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "deferred": {
+            "type": "number"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fileId": {
+                  "type": "string"
+                },
+                "uri": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "indexed",
+                    "fresh",
+                    "unreadable",
+                    "trashed",
+                    "failed"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "chars": {
+                  "type": "number"
+                },
+                "truncated": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fileId",
+                "uri",
+                "title",
+                "kind",
+                "outcome"
+              ]
+            }
+          }
+        },
+        "required": [
+          "candidates",
+          "indexed",
+          "fresh",
+          "unreadable",
+          "failed",
+          "deferred",
+          "changed"
+        ]
+      }
+    },
+    {
+      "namespace": "drive_index",
+      "name": "probe",
+      "description": "Diagnostic: tries each host call the indexer makes and reports what each answered. Temporary.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "namespace": "drive_index",
+      "name": "read",
+      "description": "One Drive file's text as Markdown, the same rendering the index holds: a Doc with its headings, a Sheet one section and table per tab, Slides as text. Up to `maxChars` (default 20000, at most 400000); `truncated` says when more exists. Throws, naming the file, for a kind that cannot be read (PDF, Word, images, folders).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "maxChars": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fileId"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "number"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fileId",
+          "title",
+          "kind",
+          "markdown",
+          "chars",
+          "truncated"
+        ]
+      }
+    },
+    {
+      "namespace": "drive_index",
+      "name": "status",
+      "description": "Whether each named file (`fileIds`, at most 100) is searchable: 'indexed' (current), 'stale' (changed in Drive since), 'never', or 'unreadable' with the reason. With the held and live versions, so a stale answer can say how old it is.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "fileIds"
+        ]
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "fileId": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "indexed",
+                "unreadable",
+                "stale",
+                "never"
+              ]
+            },
+            "heldVersion": {
+              "type": "string"
+            },
+            "liveVersion": {
+              "type": "string"
+            },
+            "indexedAt": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fileId",
+            "title",
+            "kind",
+            "state"
+          ]
+        }
+      }
+    },
+    {
+      "namespace": "drive_index",
+      "name": "sync",
+      "description": "Keep the person's working set of Drive files indexed: every Doc, Sheet, Slides deck and text file they opened, changed or starred in the last `days` (default 30), newest first, at most `limit` files considered (default 300). Unchanged files cost one local check each; changed ones are exported and indexed, at most 40 per call, the rest counted in `deferred` for the next call. Safe to run any time and as often as wanted. Returns counts and the files indexed or failed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "number"
+          },
+          "indexed": {
+            "type": "number"
+          },
+          "fresh": {
+            "type": "number"
+          },
+          "unreadable": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "deferred": {
+            "type": "number"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fileId": {
+                  "type": "string"
+                },
+                "uri": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "indexed",
+                    "fresh",
+                    "unreadable",
+                    "trashed",
+                    "failed"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "chars": {
+                  "type": "number"
+                },
+                "truncated": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fileId",
+                "uri",
+                "title",
+                "kind",
+                "outcome"
+              ]
+            }
+          }
+        },
+        "required": [
+          "candidates",
+          "indexed",
+          "fresh",
+          "unreadable",
+          "failed",
+          "deferred",
+          "changed"
+        ]
+      }
+    },
+    {
+      "namespace": "file_agreement",
+      "name": "compareRestraint",
+      "description": "How this agreement's non-compete compares with `other`'s (another FileAgreement, or its fields): which runs longer and by how many months, which covers more places, the places only one covers, and the reasons in plain sentences. Throws when either has no non-compete.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "other": {
+            "type": "object",
+            "properties": {
+              "counterparty": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "hasNonCompete": {
+                "type": "boolean"
+              },
+              "restraintBinds": {
+                "type": "string"
+              },
+              "restraintActivity": {
+                "type": "string"
+              },
+              "restraintMonths": {
+                "type": "number"
+              },
+              "restraintTerritories": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "nonCompete": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "other"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "longer": {
+            "type": "string",
+            "enum": [
+              "first",
+              "second",
+              "same",
+              "unknown"
+            ]
+          },
+          "monthsDifference": {
+            "type": "number"
+          },
+          "wider": {
+            "type": "string",
+            "enum": [
+              "first",
+              "second",
+              "same"
+            ]
+          },
+          "onlyFirst": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "onlySecond": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "longer",
+          "wider",
+          "onlyFirst",
+          "onlySecond",
+          "shared",
+          "reasons"
+        ]
+      },
+      "onType": "FileAgreement",
+      "className": "FileAgreement"
+    },
+    {
+      "namespace": "file_agreement",
+      "name": "isExecuted",
+      "description": "Whether the document shows it signed by every party.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "boolean"
+      },
+      "onType": "FileAgreement",
+      "className": "FileAgreement"
+    },
+    {
+      "namespace": "file_agreement",
+      "name": "isInForce",
+      "description": "Whether it is in force on `on` (an ISO date, today when left out): signed, on or after its effective date, and not past its end date. Unknown dates count as not limiting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "boolean"
+      },
+      "onType": "FileAgreement",
+      "className": "FileAgreement"
+    },
+    {
+      "namespace": "file_agreement",
+      "name": "neighbors",
+      "description": "Who/what this entity is connected to, related to, or works with in the knowledge graph. Inherited by every pack type, so a new type is graph- navigable for free. Walks outward `hops` (1–3, default 1); optionally filter relationship types (CSV) and cap with `limit`. Returns the connected nodes nearest-first; empty if this node isn't persisted yet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hops": {
+            "type": "number"
+          },
+          "relTypes": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "hops": {
+              "type": "number"
+            },
+            "relPath": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "hops"
+          ]
+        }
+      },
+      "onType": "FileAgreement",
+      "className": "FileAgreement"
+    },
+    {
+      "namespace": "file_agreement",
+      "name": "restraint",
+      "description": "This agreement's non-compete as a value: whom it binds, what it forbids, how many months it runs after the engagement (absent when unstated) and where; null when it has none.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "binds": {
+            "type": "string"
+          },
+          "activity": {
+            "type": "string"
+          },
+          "months": {
+            "type": "number"
+          },
+          "territories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "territories"
+        ]
+      },
+      "onType": "FileAgreement",
+      "className": "FileAgreement"
+    },
+    {
+      "namespace": "google_drive_file",
+      "name": "index",
+      "description": "Index this file now so it is found by meaning and by its words, with the matching passage. Leaves a current file alone ('fresh') unless `force`. Returns the outcome; 'unreadable' and 'failed' carry the reason.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "force": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "indexed",
+              "fresh",
+              "unreadable",
+              "trashed",
+              "failed"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "number"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId",
+          "uri",
+          "title",
+          "kind",
+          "outcome"
+        ]
+      },
+      "onType": "GoogleDriveFile",
+      "className": "GoogleDriveFile"
+    },
+    {
+      "namespace": "google_drive_file",
+      "name": "indexState",
+      "description": "Whether this file is searchable by meaning: 'indexed' (current), 'stale' (changed in Drive since it was indexed), 'never', or 'unreadable' with the reason; with both versions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "indexed",
+              "unreadable",
+              "stale",
+              "never"
+            ]
+          },
+          "heldVersion": {
+            "type": "string"
+          },
+          "liveVersion": {
+            "type": "string"
+          },
+          "indexedAt": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId",
+          "title",
+          "kind",
+          "state"
+        ]
+      },
+      "onType": "GoogleDriveFile",
+      "className": "GoogleDriveFile"
+    },
+    {
+      "namespace": "google_drive_file",
+      "name": "neighbors",
+      "description": "Who/what this entity is connected to, related to, or works with in the knowledge graph. Inherited by every pack type, so a new type is graph- navigable for free. Walks outward `hops` (1–3, default 1); optionally filter relationship types (CSV) and cap with `limit`. Returns the connected nodes nearest-first; empty if this node isn't persisted yet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hops": {
+            "type": "number"
+          },
+          "relTypes": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "hops": {
+              "type": "number"
+            },
+            "relPath": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "hops"
+          ]
+        }
+      },
+      "onType": "GoogleDriveFile",
+      "className": "GoogleDriveFile"
+    },
+    {
+      "namespace": "google_drive_file",
+      "name": "readable",
+      "description": "Whether this kind of file can be indexed at all, and why not if not. No Drive call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "readable": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "readable"
+        ]
+      },
+      "onType": "GoogleDriveFile",
+      "className": "GoogleDriveFile"
+    },
+    {
+      "namespace": "google_drive_file",
+      "name": "text",
+      "description": "This file's text as Markdown: a Doc with its headings, a Sheet one section and table per tab, Slides as text. Up to `maxChars` (default 20000, at most 400000); `truncated` says when more exists. Throws, naming the file, for a kind that cannot be read (PDF, Word, images, folders).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "maxChars": {
+            "type": "number"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "number"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "markdown",
+          "chars",
+          "truncated"
+        ]
+      },
+      "onType": "GoogleDriveFile",
+      "className": "GoogleDriveFile"
+    }
+  ],
+  "types": [
+    {
+      "name": "FileAgreement",
+      "fields": {
+        "counterparty": "string",
+        "title": "string",
+        "executed": "string",
+        "effectiveDate": "string",
+        "endDate": "string",
+        "hasNonCompete": "boolean",
+        "restraintBinds": "string",
+        "restraintActivity": "string",
+        "restraintMonths": "number",
+        "restraintTerritories": "string[]",
+        "nonCompete": "string"
+      },
+      "properties": {
+        "restraintTerritories": {
+          "cardinality": "LIST"
+        }
+      }
+    },
+    {
+      "name": "GoogleDriveFile",
+      "fields": {
+        "fileId": "string",
+        "name": "string",
+        "mimeType": "string",
+        "kind": "string",
+        "modifiedAt": "string"
       }
     }
   ]

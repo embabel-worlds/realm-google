@@ -1,0 +1,339 @@
+# Drive's files.list under the signed-in user's token, as GoogleDriveFile records.
+#
+# Every producer here asks Drive for the same fields and maps them the same way (the anchors
+# below), so a file reads identically whichever join reached it: File's vocabulary (path, ext,
+# url, sizeBytes, modifiedAt, createdAt) beside Drive's own (kind, owner, starred).
+#
+# NEVER FETCH ALL. A Drive can hold tens of thousands of files, so the user-anchored door demands
+# a filter Drive applies itself (requiresFilter) and each rule below renders one into Drive's q.
+# Every rule was checked against Drive: the filtered call returns fewer files than the unfiltered.
+# Two things Drive does differently from the graph, said where they matter:
+#   - `name contains` matches the START of words in a name ('board' finds 'Q3 board deck', not
+#     'keyboard'). The graph re-applies the query's own CONTAINS to what comes back, so a pushed
+#     name filter can only miss a mid-word match, never return a wrong one.
+#   - Drive's dates are RFC 3339; the graph's ISO-8601 literals are sent as written.
+
+# The signed-in user's files. files.list answers for the token's owner, so the anchor key is not
+# sent; echoKeyAs stamps it on every record so they all map to (me:AssistantUser).
+- name: driveFiles
+  kind: remote
+  operation: files/list
+  records: "$.files[*]"
+  args:
+    q: "trashed = false{filters}"
+    fields: "files(id,name,mimeType,fileExtension,webViewLink,iconLink,thumbnailLink,modifiedTime,createdTime,viewedByMeTime,ownedByMe,starred,size,parents,description,owners(emailAddress,displayName),lastModifyingUser(displayName)),nextPageToken"
+    orderBy: "modifiedTime desc"
+    spaces: drive
+    includeItemsFromAllDrives: true
+    supportsAllDrives: true
+  echoKeyAs: ownerUserId
+  compute:
+    fileId: "r.id"
+    path: "'drive/' + r.name"
+    ext: "CASE WHEN r.fileExtension IS NULL OR r.fileExtension = '' THEN null ELSE toLower(r.fileExtension) END"
+    kind: >-
+      CASE
+        WHEN r.mimeType = 'application/vnd.google-apps.document' THEN 'doc'
+        WHEN r.mimeType = 'application/vnd.google-apps.spreadsheet' THEN 'sheet'
+        WHEN r.mimeType = 'application/vnd.google-apps.presentation' THEN 'slides'
+        WHEN r.mimeType = 'application/vnd.google-apps.folder' THEN 'folder'
+        WHEN r.mimeType = 'application/vnd.google-apps.form' THEN 'form'
+        WHEN r.mimeType = 'application/vnd.google-apps.drawing' THEN 'drawing'
+        WHEN r.mimeType = 'application/pdf' THEN 'pdf'
+        WHEN r.mimeType IN ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] THEN 'word'
+        WHEN r.mimeType IN ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'] THEN 'excel'
+        WHEN r.mimeType IN ['application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'] THEN 'powerpoint'
+        WHEN r.mimeType STARTS WITH 'image/' THEN 'image'
+        WHEN r.mimeType STARTS WITH 'video/' THEN 'video'
+        WHEN r.mimeType STARTS WITH 'audio/' THEN 'audio'
+        WHEN r.mimeType STARTS WITH 'text/' OR r.mimeType = 'application/json' THEN 'text'
+        WHEN r.mimeType IN ['application/zip', 'application/x-zip-compressed', 'application/x-tar', 'application/gzip'] THEN 'archive'
+        ELSE 'other'
+      END
+    url: "r.webViewLink"
+    sizeBytes: "CASE WHEN r.size IS NULL THEN null ELSE toInteger(r.size) END"
+    modifiedAt: "r.modifiedTime"
+    createdAt: "r.createdTime"
+    viewedByMeAt: "r.viewedByMeTime"
+    ownerName: "r.owners[0].displayName"
+    ownerEmail: "r.owners[0].emailAddress"
+    lastModifiedByName: "r.lastModifyingUser.displayName"
+    parentId: "r.parents[0]"
+  requiresFilter: true
+  pushdown:
+  # The filters Drive applies itself, shared by every keyed door. kind is the graph's word for a
+  # MIME type, so each kind Drive can name is its own rule.
+  - { property: name, op: CONTAINS, qualifier: " and name contains '{value}'" }
+  - { property: mimeType, op: EQUALS, qualifier: " and mimeType = '{value}'" }
+  - { property: kind, op: EQUALS, valuePattern: '^doc$', qualifier: " and mimeType = 'application/vnd.google-apps.document'" }
+  - { property: kind, op: EQUALS, valuePattern: '^sheet$', qualifier: " and mimeType = 'application/vnd.google-apps.spreadsheet'" }
+  - { property: kind, op: EQUALS, valuePattern: '^slides$', qualifier: " and mimeType = 'application/vnd.google-apps.presentation'" }
+  - { property: kind, op: EQUALS, valuePattern: '^folder$', qualifier: " and mimeType = 'application/vnd.google-apps.folder'" }
+  - { property: kind, op: EQUALS, valuePattern: '^pdf$', qualifier: " and mimeType = 'application/pdf'" }
+  - { property: starred, op: EQUALS, valuePattern: '^true$', qualifier: " and starred = true" }
+  - { property: ownedByMe, op: EQUALS, valuePattern: '^true$', qualifier: " and 'me' in owners" }
+  - { property: ownedByMe, op: EQUALS, valuePattern: '^false$', qualifier: " and not 'me' in owners" }
+  - { property: modifiedAt, op: GREATER_THAN, qualifier: " and modifiedTime > '{value}'" }
+  - { property: modifiedAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and modifiedTime >= '{value}'" }
+  - { property: modifiedAt, op: LESS_THAN, qualifier: " and modifiedTime < '{value}'" }
+  - { property: modifiedAt, op: LESS_THAN_OR_EQUAL, qualifier: " and modifiedTime <= '{value}'" }
+  - { property: createdAt, op: GREATER_THAN, qualifier: " and createdTime > '{value}'" }
+  - { property: createdAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and createdTime >= '{value}'" }
+  - { property: createdAt, op: LESS_THAN, qualifier: " and createdTime < '{value}'" }
+  - { property: createdAt, op: LESS_THAN_OR_EQUAL, qualifier: " and createdTime <= '{value}'" }
+  - { property: viewedByMeAt, op: GREATER_THAN, qualifier: " and viewedByMeTime > '{value}'" }
+  - { property: viewedByMeAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and viewedByMeTime >= '{value}'" }
+  paging:
+    style: cursor
+    cursorParam: pageToken
+    cursorPath: "$.nextPageToken"
+    sizeParam: pageSize
+    size: 1000
+    maxPages: 10
+  cost: { bucket: google, rate: 100/100s, batch: true }
+  cache: { kind: ttl, seconds: 120 }
+
+# Files a named person owns that the user can see. The owner's email scopes the fetch.
+- name: driveFilesByOwner
+  kind: remote
+  operation: files/list
+  records: "$.files[*]"
+  args:
+    q: "trashed = false and {keys}{filters}"
+    fields: "files(id,name,mimeType,fileExtension,webViewLink,iconLink,thumbnailLink,modifiedTime,createdTime,viewedByMeTime,ownedByMe,starred,size,parents,description,owners(emailAddress,displayName),lastModifyingUser(displayName)),nextPageToken"
+    orderBy: "modifiedTime desc"
+    spaces: drive
+  keyTemplate: "'{key}' in owners"
+  echoKeyAs: ownerEmail
+  compute:
+    fileId: "r.id"
+    path: "'drive/' + r.name"
+    ext: "CASE WHEN r.fileExtension IS NULL OR r.fileExtension = '' THEN null ELSE toLower(r.fileExtension) END"
+    kind: >-
+      CASE
+        WHEN r.mimeType = 'application/vnd.google-apps.document' THEN 'doc'
+        WHEN r.mimeType = 'application/vnd.google-apps.spreadsheet' THEN 'sheet'
+        WHEN r.mimeType = 'application/vnd.google-apps.presentation' THEN 'slides'
+        WHEN r.mimeType = 'application/vnd.google-apps.folder' THEN 'folder'
+        WHEN r.mimeType = 'application/vnd.google-apps.form' THEN 'form'
+        WHEN r.mimeType = 'application/vnd.google-apps.drawing' THEN 'drawing'
+        WHEN r.mimeType = 'application/pdf' THEN 'pdf'
+        WHEN r.mimeType IN ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] THEN 'word'
+        WHEN r.mimeType IN ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'] THEN 'excel'
+        WHEN r.mimeType IN ['application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'] THEN 'powerpoint'
+        WHEN r.mimeType STARTS WITH 'image/' THEN 'image'
+        WHEN r.mimeType STARTS WITH 'video/' THEN 'video'
+        WHEN r.mimeType STARTS WITH 'audio/' THEN 'audio'
+        WHEN r.mimeType STARTS WITH 'text/' OR r.mimeType = 'application/json' THEN 'text'
+        WHEN r.mimeType IN ['application/zip', 'application/x-zip-compressed', 'application/x-tar', 'application/gzip'] THEN 'archive'
+        ELSE 'other'
+      END
+    url: "r.webViewLink"
+    sizeBytes: "CASE WHEN r.size IS NULL THEN null ELSE toInteger(r.size) END"
+    modifiedAt: "r.modifiedTime"
+    createdAt: "r.createdTime"
+    viewedByMeAt: "r.viewedByMeTime"
+    ownerName: "r.owners[0].displayName"
+    ownerEmail: "r.owners[0].emailAddress"
+    lastModifiedByName: "r.lastModifyingUser.displayName"
+    parentId: "r.parents[0]"
+  pushdown:
+  - { property: name, op: CONTAINS, qualifier: " and name contains '{value}'" }
+  - { property: mimeType, op: EQUALS, qualifier: " and mimeType = '{value}'" }
+  - { property: kind, op: EQUALS, valuePattern: '^doc$', qualifier: " and mimeType = 'application/vnd.google-apps.document'" }
+  - { property: kind, op: EQUALS, valuePattern: '^sheet$', qualifier: " and mimeType = 'application/vnd.google-apps.spreadsheet'" }
+  - { property: kind, op: EQUALS, valuePattern: '^slides$', qualifier: " and mimeType = 'application/vnd.google-apps.presentation'" }
+  - { property: kind, op: EQUALS, valuePattern: '^folder$', qualifier: " and mimeType = 'application/vnd.google-apps.folder'" }
+  - { property: kind, op: EQUALS, valuePattern: '^pdf$', qualifier: " and mimeType = 'application/pdf'" }
+  - { property: starred, op: EQUALS, valuePattern: '^true$', qualifier: " and starred = true" }
+  - { property: ownedByMe, op: EQUALS, valuePattern: '^true$', qualifier: " and 'me' in owners" }
+  - { property: ownedByMe, op: EQUALS, valuePattern: '^false$', qualifier: " and not 'me' in owners" }
+  - { property: modifiedAt, op: GREATER_THAN, qualifier: " and modifiedTime > '{value}'" }
+  - { property: modifiedAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and modifiedTime >= '{value}'" }
+  - { property: modifiedAt, op: LESS_THAN, qualifier: " and modifiedTime < '{value}'" }
+  - { property: modifiedAt, op: LESS_THAN_OR_EQUAL, qualifier: " and modifiedTime <= '{value}'" }
+  - { property: createdAt, op: GREATER_THAN, qualifier: " and createdTime > '{value}'" }
+  - { property: createdAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and createdTime >= '{value}'" }
+  - { property: createdAt, op: LESS_THAN, qualifier: " and createdTime < '{value}'" }
+  - { property: createdAt, op: LESS_THAN_OR_EQUAL, qualifier: " and createdTime <= '{value}'" }
+  - { property: viewedByMeAt, op: GREATER_THAN, qualifier: " and viewedByMeTime > '{value}'" }
+  - { property: viewedByMeAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and viewedByMeTime >= '{value}'" }
+  paging:
+    style: cursor
+    cursorParam: pageToken
+    cursorPath: "$.nextPageToken"
+    sizeParam: pageSize
+    size: 1000
+    maxPages: 10
+  cost: { bucket: google, rate: 100/100s, batch: false }
+  cache: { kind: ttl, seconds: 120 }
+
+# The files directly inside one folder. The folder's id scopes the fetch; one level per call.
+- name: driveFilesInFolder
+  kind: remote
+  operation: files/list
+  records: "$.files[*]"
+  args:
+    q: "trashed = false and {keys}{filters}"
+    fields: "files(id,name,mimeType,fileExtension,webViewLink,iconLink,thumbnailLink,modifiedTime,createdTime,viewedByMeTime,ownedByMe,starred,size,parents,description,owners(emailAddress,displayName),lastModifyingUser(displayName)),nextPageToken"
+    orderBy: "folder,name"
+    spaces: drive
+    includeItemsFromAllDrives: true
+    supportsAllDrives: true
+  keyTemplate: "'{key}' in parents"
+  echoKeyAs: parentId
+  compute:
+    fileId: "r.id"
+    path: "'drive/' + r.name"
+    ext: "CASE WHEN r.fileExtension IS NULL OR r.fileExtension = '' THEN null ELSE toLower(r.fileExtension) END"
+    kind: >-
+      CASE
+        WHEN r.mimeType = 'application/vnd.google-apps.document' THEN 'doc'
+        WHEN r.mimeType = 'application/vnd.google-apps.spreadsheet' THEN 'sheet'
+        WHEN r.mimeType = 'application/vnd.google-apps.presentation' THEN 'slides'
+        WHEN r.mimeType = 'application/vnd.google-apps.folder' THEN 'folder'
+        WHEN r.mimeType = 'application/vnd.google-apps.form' THEN 'form'
+        WHEN r.mimeType = 'application/vnd.google-apps.drawing' THEN 'drawing'
+        WHEN r.mimeType = 'application/pdf' THEN 'pdf'
+        WHEN r.mimeType IN ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] THEN 'word'
+        WHEN r.mimeType IN ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'] THEN 'excel'
+        WHEN r.mimeType IN ['application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'] THEN 'powerpoint'
+        WHEN r.mimeType STARTS WITH 'image/' THEN 'image'
+        WHEN r.mimeType STARTS WITH 'video/' THEN 'video'
+        WHEN r.mimeType STARTS WITH 'audio/' THEN 'audio'
+        WHEN r.mimeType STARTS WITH 'text/' OR r.mimeType = 'application/json' THEN 'text'
+        WHEN r.mimeType IN ['application/zip', 'application/x-zip-compressed', 'application/x-tar', 'application/gzip'] THEN 'archive'
+        ELSE 'other'
+      END
+    url: "r.webViewLink"
+    sizeBytes: "CASE WHEN r.size IS NULL THEN null ELSE toInteger(r.size) END"
+    modifiedAt: "r.modifiedTime"
+    createdAt: "r.createdTime"
+    viewedByMeAt: "r.viewedByMeTime"
+    ownerName: "r.owners[0].displayName"
+    ownerEmail: "r.owners[0].emailAddress"
+    lastModifiedByName: "r.lastModifyingUser.displayName"
+    parentId: "r.parents[0]"
+  pushdown:
+  - { property: name, op: CONTAINS, qualifier: " and name contains '{value}'" }
+  - { property: mimeType, op: EQUALS, qualifier: " and mimeType = '{value}'" }
+  - { property: kind, op: EQUALS, valuePattern: '^doc$', qualifier: " and mimeType = 'application/vnd.google-apps.document'" }
+  - { property: kind, op: EQUALS, valuePattern: '^sheet$', qualifier: " and mimeType = 'application/vnd.google-apps.spreadsheet'" }
+  - { property: kind, op: EQUALS, valuePattern: '^slides$', qualifier: " and mimeType = 'application/vnd.google-apps.presentation'" }
+  - { property: kind, op: EQUALS, valuePattern: '^folder$', qualifier: " and mimeType = 'application/vnd.google-apps.folder'" }
+  - { property: kind, op: EQUALS, valuePattern: '^pdf$', qualifier: " and mimeType = 'application/pdf'" }
+  - { property: starred, op: EQUALS, valuePattern: '^true$', qualifier: " and starred = true" }
+  - { property: ownedByMe, op: EQUALS, valuePattern: '^true$', qualifier: " and 'me' in owners" }
+  - { property: ownedByMe, op: EQUALS, valuePattern: '^false$', qualifier: " and not 'me' in owners" }
+  - { property: modifiedAt, op: GREATER_THAN, qualifier: " and modifiedTime > '{value}'" }
+  - { property: modifiedAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and modifiedTime >= '{value}'" }
+  - { property: modifiedAt, op: LESS_THAN, qualifier: " and modifiedTime < '{value}'" }
+  - { property: modifiedAt, op: LESS_THAN_OR_EQUAL, qualifier: " and modifiedTime <= '{value}'" }
+  - { property: createdAt, op: GREATER_THAN, qualifier: " and createdTime > '{value}'" }
+  - { property: createdAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and createdTime >= '{value}'" }
+  - { property: createdAt, op: LESS_THAN, qualifier: " and createdTime < '{value}'" }
+  - { property: createdAt, op: LESS_THAN_OR_EQUAL, qualifier: " and createdTime <= '{value}'" }
+  - { property: viewedByMeAt, op: GREATER_THAN, qualifier: " and viewedByMeTime > '{value}'" }
+  - { property: viewedByMeAt, op: GREATER_THAN_OR_EQUAL, qualifier: " and viewedByMeTime >= '{value}'" }
+  paging:
+    style: cursor
+    cursorParam: pageToken
+    cursorPath: "$.nextPageToken"
+    sizeParam: pageSize
+    size: 1000
+    maxPages: 10
+  cost: { bucket: google, rate: 100/100s, batch: false }
+  cache: { kind: ttl, seconds: 120 }
+
+# Drive's own full-text search, live: files whose text or name contains the term.
+- name: driveContentKeyword
+  kind: remote-search
+  operation: files/list
+  args:
+    q: "trashed = false and fullText contains '{query}'"
+    fields: "files(id,name,mimeType,fileExtension,webViewLink,iconLink,thumbnailLink,modifiedTime,createdTime,viewedByMeTime,ownedByMe,starred,size,parents,description,owners(emailAddress,displayName),lastModifyingUser(displayName)),nextPageToken"
+    spaces: drive
+    pageSize: 25
+    includeItemsFromAllDrives: true
+    supportsAllDrives: true
+  records: "$.files[*]"
+  compute:
+    fileId: "r.id"
+    path: "'drive/' + r.name"
+    ext: "CASE WHEN r.fileExtension IS NULL OR r.fileExtension = '' THEN null ELSE toLower(r.fileExtension) END"
+    kind: >-
+      CASE
+        WHEN r.mimeType = 'application/vnd.google-apps.document' THEN 'doc'
+        WHEN r.mimeType = 'application/vnd.google-apps.spreadsheet' THEN 'sheet'
+        WHEN r.mimeType = 'application/vnd.google-apps.presentation' THEN 'slides'
+        WHEN r.mimeType = 'application/vnd.google-apps.folder' THEN 'folder'
+        WHEN r.mimeType = 'application/vnd.google-apps.form' THEN 'form'
+        WHEN r.mimeType = 'application/vnd.google-apps.drawing' THEN 'drawing'
+        WHEN r.mimeType = 'application/pdf' THEN 'pdf'
+        WHEN r.mimeType IN ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] THEN 'word'
+        WHEN r.mimeType IN ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'] THEN 'excel'
+        WHEN r.mimeType IN ['application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'] THEN 'powerpoint'
+        WHEN r.mimeType STARTS WITH 'image/' THEN 'image'
+        WHEN r.mimeType STARTS WITH 'video/' THEN 'video'
+        WHEN r.mimeType STARTS WITH 'audio/' THEN 'audio'
+        WHEN r.mimeType STARTS WITH 'text/' OR r.mimeType = 'application/json' THEN 'text'
+        WHEN r.mimeType IN ['application/zip', 'application/x-zip-compressed', 'application/x-tar', 'application/gzip'] THEN 'archive'
+        ELSE 'other'
+      END
+    url: "r.webViewLink"
+    sizeBytes: "CASE WHEN r.size IS NULL THEN null ELSE toInteger(r.size) END"
+    modifiedAt: "r.modifiedTime"
+    createdAt: "r.createdTime"
+    viewedByMeAt: "r.viewedByMeTime"
+    ownerName: "r.owners[0].displayName"
+    ownerEmail: "r.owners[0].emailAddress"
+    lastModifiedByName: "r.lastModifyingUser.displayName"
+    parentId: "r.parents[0]"
+  k: 25
+
+# The idea widened into a few literal terms, each searched as above; hits union by id.
+- name: driveContentAgentic
+  kind: remote-search
+  agentic: true
+  intent: "files in the user's Google Drive that concern the given idea or topic"
+  maxProbes: 5
+  operation: files/list
+  args:
+    q: "trashed = false and fullText contains '{query}'"
+    fields: "files(id,name,mimeType,fileExtension,webViewLink,iconLink,thumbnailLink,modifiedTime,createdTime,viewedByMeTime,ownedByMe,starred,size,parents,description,owners(emailAddress,displayName),lastModifyingUser(displayName)),nextPageToken"
+    spaces: drive
+    pageSize: 25
+  records: "$.files[*]"
+  compute:
+    fileId: "r.id"
+    path: "'drive/' + r.name"
+    ext: "CASE WHEN r.fileExtension IS NULL OR r.fileExtension = '' THEN null ELSE toLower(r.fileExtension) END"
+    kind: >-
+      CASE
+        WHEN r.mimeType = 'application/vnd.google-apps.document' THEN 'doc'
+        WHEN r.mimeType = 'application/vnd.google-apps.spreadsheet' THEN 'sheet'
+        WHEN r.mimeType = 'application/vnd.google-apps.presentation' THEN 'slides'
+        WHEN r.mimeType = 'application/vnd.google-apps.folder' THEN 'folder'
+        WHEN r.mimeType = 'application/vnd.google-apps.form' THEN 'form'
+        WHEN r.mimeType = 'application/vnd.google-apps.drawing' THEN 'drawing'
+        WHEN r.mimeType = 'application/pdf' THEN 'pdf'
+        WHEN r.mimeType IN ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] THEN 'word'
+        WHEN r.mimeType IN ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'] THEN 'excel'
+        WHEN r.mimeType IN ['application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'] THEN 'powerpoint'
+        WHEN r.mimeType STARTS WITH 'image/' THEN 'image'
+        WHEN r.mimeType STARTS WITH 'video/' THEN 'video'
+        WHEN r.mimeType STARTS WITH 'audio/' THEN 'audio'
+        WHEN r.mimeType STARTS WITH 'text/' OR r.mimeType = 'application/json' THEN 'text'
+        WHEN r.mimeType IN ['application/zip', 'application/x-zip-compressed', 'application/x-tar', 'application/gzip'] THEN 'archive'
+        ELSE 'other'
+      END
+    url: "r.webViewLink"
+    sizeBytes: "CASE WHEN r.size IS NULL THEN null ELSE toInteger(r.size) END"
+    modifiedAt: "r.modifiedTime"
+    createdAt: "r.createdTime"
+    viewedByMeAt: "r.viewedByMeTime"
+    ownerName: "r.owners[0].displayName"
+    ownerEmail: "r.owners[0].emailAddress"
+    lastModifiedByName: "r.lastModifyingUser.displayName"
+    parentId: "r.parents[0]"
+  k: 25
