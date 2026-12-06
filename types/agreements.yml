@@ -1,0 +1,112 @@
+# What a contract SAYS, wherever the file lives (a folder of the user's or Google Drive), read once when the file is indexed: who it is between, what kind
+# of agreement it is, the law that governs it, when it took effect, whether it was signed, and what
+# it restrains. One FileAgreement is recorded each time a file is read; the latest per uri is the
+# one in force (Agreements and the other views take it), so a re-signed contract replaces its draft
+# without losing the history. The uri is the file's index uri: 'drive://<id>' for a Drive file,
+# 'folder://<path>' for a file in the user's own folders, the same uri its indexed Document has.
+#
+# The facts come from a model reading the file's text, and say what the document says, not what is
+# true in the world: an unsigned signature block is "unsigned" even if both parties signed a copy
+# elsewhere. Each fact is absent when the document does not state it.
+- name: FileAgreement
+  description: >-
+    A contract or agreement among the person's files (their own folders or Google Drive), as read
+    from its text when it was indexed: the parties and the counterparty (the party that is not the person's own
+    organisation), the signatories and their emails, the kind of agreement, the governing law, the
+    effective date, whether it is executed (signed by both sides) or a draft, whether it contains a
+    non-compete and what it restricts, and its key points. One node per reading: ALWAYS take the
+    latest per file, WITH a.uri AS u, max(a.readAt) AS at MATCH (a:FileAgreement {uri: u,
+    readAt: at}). A party is matched by part of its name in a.counterparty or a.parties, and the
+    person's own company is a party to every agreement, so only the other party narrows it. NEVER
+    reach an agreement through Person, Organization or WORKS_FOR: an agreement names its parties
+    itself, and people found elsewhere need not be linked to it. Lists (parties, signatories,
+    emails) are joined with ' | '; split(a.parties, ' | ')
+    for a list. The views Agreements, AgreementsWith, AgreementsByLaw, NonCompetes,
+    ExecutedAgreementsByCounterparty and AgreementContacts already take the latest.
+  userAnchor: false
+  # FEW-SHOT for the text-to-cypher generator. Neutral party names ('zeta', 'kappa'); the patterns
+  # are what matter: take the latest reading per file first, match parties by part of the name in
+  # counterparty, never through Person or WORKS_FOR (an agreement names its parties itself).
+  examples:
+    - q: "which of my documents have a non-compete"
+      cypher: |
+        MATCH (x:FileAgreement) WITH x.uri AS u, max(x.readAt) AS at
+        MATCH (a:FileAgreement {uri: u, readAt: at})
+        WHERE a.isAgreement = true AND a.hasNonCompete = true
+        RETURN a.title AS document, a.counterparty AS counterparty, a.nonCompete AS nonCompete, a.executed AS executed
+    - q: "which contracts are governed by the law of zeta"
+      cypher: |
+        MATCH (x:FileAgreement) WITH x.uri AS u, max(x.readAt) AS at
+        MATCH (a:FileAgreement {uri: u, readAt: at})
+        WHERE a.isAgreement = true AND toLower(a.governingLaw) CONTAINS 'zeta'
+        RETURN a.title AS document, a.governingLaw AS governingLaw, a.counterparty AS counterparty
+    - q: "what is the latest agreement between us and kappa"
+      cypher: |
+        MATCH (x:FileAgreement) WITH x.uri AS u, max(x.readAt) AS at
+        MATCH (a:FileAgreement {uri: u, readAt: at})
+        WHERE a.isAgreement = true AND (toLower(a.counterparty) CONTAINS 'kappa' OR toLower(a.parties) CONTAINS 'kappa')
+        RETURN a.title AS document, a.agreementType AS kind, a.effectiveDate AS effectiveDate, a.executed AS executed
+        ORDER BY effectiveDate DESC LIMIT 1
+    - q: "the most recent contract between our company and kappa"
+      cypher: |
+        MATCH (x:FileAgreement) WITH x.uri AS u, max(x.readAt) AS at
+        MATCH (a:FileAgreement {uri: u, readAt: at})
+        WHERE a.isAgreement = true AND toLower(a.counterparty) CONTAINS 'kappa'
+        RETURN a.title AS document, a.agreementType AS kind, a.effectiveDate AS effectiveDate, a.executed AS executed
+        ORDER BY effectiveDate DESC LIMIT 1
+    - q: "summarise what our non-competes restrict"
+      cypher: |
+        MATCH (x:FileAgreement) WITH x.uri AS u, max(x.readAt) AS at
+        MATCH (a:FileAgreement {uri: u, readAt: at})
+        WHERE a.isAgreement = true AND a.hasNonCompete = true
+        RETURN a.counterparty AS party, a.restraintMonths AS months, a.restraintTerritories AS territories,
+               a.restraintActivity AS activity, a.nonSolicit AS nonSolicit, a.title AS document
+    - q: "how does zeta's restraint of trade differ from kappa's"
+      cypher: |
+        MATCH (x:FileAgreement) WITH x.uri AS u, max(x.readAt) AS at
+        MATCH (a:FileAgreement {uri: u, readAt: at})
+        WHERE a.isAgreement = true AND a.hasNonCompete = true
+          AND (toLower(a.counterparty) CONTAINS 'zeta' OR toLower(a.counterparty) CONTAINS 'kappa')
+        RETURN a.counterparty AS party, a.restraintMonths AS months, a.restraintTerritories AS territories,
+               a.restraintActivity AS activity, a.effectiveDate AS effectiveDate, a.executed AS executed
+    - q: "who have we signed the most agreements with"
+      cypher: |
+        MATCH (x:FileAgreement) WITH x.uri AS u, max(x.readAt) AS at
+        MATCH (a:FileAgreement {uri: u, readAt: at})
+        WHERE a.isAgreement = true AND a.executed = 'signed'
+        RETURN a.counterparty AS counterparty, count(a) AS signed ORDER BY signed DESC
+  properties:
+    uri: "The file's index uri, the uri of its indexed Document: 'drive://<id>' for a Drive file, 'folder://<path>' for one in the user's folders."
+    store: "Where the file lives: 'drive' or 'folder'."
+    path: "The file's path as its File carries it: 'drive/<name>' or '<folder>/<path inside>'."
+    fileId: "The Drive file id, for a Drive file; absent otherwise."
+    title: "The file's name."
+    url: "Link that opens the file: Drive's link, or the file:// URL of a local file."
+    isAgreement:
+      type: boolean
+      description: "true when the document is a contract, deed or agreement (signed or a draft); false for anything else that was read. Most views keep only true."
+    agreementType: "The kind, in plain words: 'contractor', 'employment', 'advisor', 'consulting', 'nda', 'option grant', 'share subscription', 'shareholders', 'services', 'licence', 'lease', 'loan', 'partnership', 'settlement', or 'other'."
+    parties: "Every party named, ' | ' joined, as written (companies and people)."
+    counterparty: "The party that is not the person's own organisation, as written ('Tomas Varga', 'Acme Corp'); when there are several, ' | ' joined."
+    signatories: "The people who sign or are to sign, ' | ' joined."
+    emails: "Email addresses the document gives for the parties or signatories, ' | ' joined; absent when it gives none."
+    governingLaw: "The governing law and jurisdiction as stated ('New South Wales, Australia', 'Delaware, USA'); match with toLower(a.governingLaw) CONTAINS 'delaware'."
+    effectiveDate: "The date it takes effect or was made, ISO-8601 (yyyy-mm-dd); the date in the document, not the file's date."
+    endDate: "When it ends, ISO-8601, when it states one."
+    executed: "'signed' when the document shows it signed by every party, 'partly signed', 'unsigned' when the signature blocks are empty, or 'draft' when it says it is a draft."
+    hasNonCompete:
+      type: boolean
+      description: "true when it restrains a party from competing (a non-compete or restraint of trade clause); non-solicitation alone is not a non-compete."
+    nonCompete: "What the non-compete restricts, in one line: who, what activity, for how long, where; absent without one."
+    restraintMonths:
+      type: number
+      description: "How many months the non-compete runs AFTER the engagement ends, a number; absent when it states none. Compare restraints by this."
+    restraintTerritories:
+      cardinality: LIST
+      description: "Where the non-compete applies: a LIST of countries or regions as written ('Australia', 'United States'). Membership: 'Australia' IN a.restraintTerritories; breadth: size(a.restraintTerritories)."
+    restraintActivity: "What the non-compete forbids, as written (the competing business or activity)."
+    restraintBinds: "Who the non-compete binds (usually the counterparty)."
+    nonSolicit: "What a non-solicitation clause restricts, when there is one."
+    keyPoints: "Three to six short key points: money, term, termination, IP, equity, obligations."
+    version: "Drive's modified time of the version read."
+    readAt: "When it was read, ISO-8601. The latest per fileId is the one in force."

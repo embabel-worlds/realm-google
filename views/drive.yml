@@ -1,0 +1,96 @@
+# Searching Google Drive, three ways that answer different questions, and the views an app needs
+# around them. The Drive app runs the first three side by side and merges them:
+#
+#   DriveSearch       indexed files, by MEANING and by words, with the passage that matched
+#   DriveSearchWords  indexed files that contain the exact words
+#   DriveSearchLive   every file in Drive, by Drive's own full-text search, indexed or not
+#
+# Indexed files are Documents tagged 'drive' with uri 'drive://<fileId>'; the tag holds the search
+# to Drive inside the index, so other documents never crowd Drive's out of the top hits.
+
+- name: DriveSearch
+  description: >-
+    Drive files ABOUT a topic or question, by meaning, from the files that are indexed: each with
+    the passage that matched (snippet), its score and rank, the file id and a link. Finds a file
+    whose words differ from the question's. Covers indexed files only; for every file in Drive
+    use DriveSearchLive.
+  params:
+    q: { type: string, description: "What to look for, in words: a topic, a question, a phrase." }
+  cypher: |
+    MATCH (:Concept {value: $q})-[r:RELEVANT_TO]->(d:Document)
+    WHERE 'drive' IN d.tags
+    RETURN substring(d.uri, 8) AS fileId, d.title AS title, r.snippet AS snippet, r.score AS score,
+           r.rank AS rank, r.mode AS mode, d.ingestionTimestamp AS indexedAt,
+           'https://drive.google.com/open?id=' + substring(d.uri, 8) AS url
+    ORDER BY rank
+
+- name: DriveSearchWords
+  description: >-
+    Indexed Drive files that CONTAIN the exact words, with the passage. For a name, a number, an
+    id or a phrase that must appear as written.
+  params:
+    q: { type: string, description: "The words that must appear." }
+  cypher: |
+    MATCH (:Concept {value: $q})-[r:RELEVANT_TO {via: 'keyword'}]->(d:Document)
+    WHERE 'drive' IN d.tags
+    RETURN substring(d.uri, 8) AS fileId, d.title AS title, r.snippet AS snippet, r.score AS score,
+           r.rank AS rank, d.ingestionTimestamp AS indexedAt,
+           'https://drive.google.com/open?id=' + substring(d.uri, 8) AS url
+    ORDER BY rank
+
+- name: DriveSearchLive
+  description: >-
+    Every file in the person's Google Drive whose text or name contains the words, from Drive's own
+    full-text search, live, whether or not it is indexed: name, kind, owner, when it changed and a
+    link. No passage: Drive does not return one.
+  params:
+    q: { type: string, description: "The words to look for." }
+  cypher: |
+    MATCH (:Concept {value: $q})-[r:RELEVANT_TO {via: 'keyword'}]->(f:GoogleDriveFile)
+    RETURN f.fileId AS fileId, f.name AS title, f.kind AS kind, f.mimeType AS mimeType, f.ownerName AS owner, f.ownedByMe AS mine,
+           f.modifiedAt AS modifiedAt, f.sizeBytes AS sizeBytes, f.parentId AS parentId, f.url AS url, f.iconLink AS icon, r.rank AS rank
+    ORDER BY rank
+
+- name: DriveRecent
+  description: >-
+    The person's Drive files that changed or were opened since a moment, newest first: name, kind,
+    owner, who changed it last, link. `since` is an ISO-8601 date-time, sent to Drive as written.
+  params:
+    since: { type: string, description: "ISO-8601 date-time, e.g. 2026-11-28T00:00:00Z." }
+    limit: { type: int, default: 50, description: "At most this many files." }
+  cypher: |
+    MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
+    WHERE f.modifiedAt > $since AND f.kind <> 'folder'
+    RETURN f.fileId AS fileId, f.name AS title, f.kind AS kind, f.ownerName AS owner, f.ownedByMe AS mine,
+           f.lastModifiedByName AS changedBy, f.modifiedAt AS modifiedAt, f.viewedByMeAt AS viewedAt,
+           f.url AS url, f.iconLink AS icon, f.starred AS starred, f.sizeBytes AS sizeBytes
+    ORDER BY modifiedAt DESC LIMIT $limit
+
+- name: DriveStarred
+  description: "The person's starred Drive files and folders: name, kind, owner, when changed, link."
+  cypher: |
+    MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
+    WHERE f.starred = true
+    RETURN f.fileId AS fileId, f.name AS title, f.kind AS kind, f.ownerName AS owner,
+           f.modifiedAt AS modifiedAt, f.url AS url, f.iconLink AS icon
+    ORDER BY modifiedAt DESC
+
+- name: DriveFolders
+  description: "Drive folders whose name contains the words: name, owner, link, id (for DriveFolder)."
+  params:
+    name: { type: string, description: "Words in the folder's name, lower case." }
+  cypher: |
+    MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
+    WHERE f.kind = 'folder' AND toLower(f.name) CONTAINS $name
+    RETURN f.fileId AS fileId, f.name AS title, f.ownerName AS owner, f.modifiedAt AS modifiedAt, f.url AS url
+    ORDER BY title
+
+- name: DriveFolder
+  description: "What is directly inside one Drive folder, folders first: name, kind, owner, when changed, link."
+  params:
+    folderId: { type: string, description: "The folder's file id." }
+  cypher: |
+    MATCH (d:GoogleDriveFile {id: $folderId})-[:CONTAINS_FILE]->(f:GoogleDriveFile)
+    RETURN f.fileId AS fileId, f.name AS title, f.kind AS kind, f.ownerName AS owner,
+           f.modifiedAt AS modifiedAt, f.url AS url, f.iconLink AS icon, f.sizeBytes AS sizeBytes
+    ORDER BY CASE WHEN kind = 'folder' THEN 0 ELSE 1 END, title

@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drive</title>
+<meta name="description" content="Search your Google Drive by meaning and by exact words, with the passage that matched; see what is recent, starred and in each folder; read a file without opening it; and choose what is indexed.">
+<link rel="stylesheet" href="/api/v1/apps-runtime/v1/theme.css">
+<script src="/api/v1/apps-runtime/v1/embabel.js"></script>
+<script src="/api/v1/apps-runtime/gateway.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script type="application/embabel-app+json">
+{"version": 1, "name": "drive", "title": "Drive", "requires": {"lenses": [], "views": ["FileSearch", "FileSearchWords", "FileSearchLive", "FilesUnder", "LocalFolders", "DriveRecent", "DriveStarred", "DriveFolders", "DriveFolder", "Agreements", "FileClauses", "NonCompetes", "ExecutedAgreementsByCounterparty", "AgreementContacts"], "realms": ["google"], "namespaces": ["drive", "sheets", "ingest", "ai", "repository", "kg"]}}
+</script>
+<style>
+  :root { --bg:#0a0a0f; --surface:#13131a; --surface-2:#181822; --border:#1e1e2e; --border-2:#2a2a3d; --text:#e5e7eb; --dim:#6b7280; --mid:#9ca3af;
+          --cyan:#63c0f5; --purple:#9f77cd; --good:#3fd73c; --warn:#f5b963; --bad:#ff6b5e; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:14px; line-height:1.5; }
+  body { padding-bottom:40px; }
+  a { color:var(--cyan); text-decoration:none; } a:hover { text-decoration:underline; }
+  button { font:inherit; }
+  .app { display:grid; grid-template-columns:200px minmax(0,1fr) minmax(0,44%); height:calc(100vh - 40px); }
+  @media (max-width: 1000px) { .app { grid-template-columns:1fr; height:auto; } nav { display:flex; flex-wrap:wrap; } .preview { border-left:0; border-top:1px solid var(--border); } }
+  nav { border-right:1px solid var(--border); padding:18px 10px; }
+  nav .brand { font-weight:600; font-size:16px; padding:0 10px 14px; }
+  nav .brand small { display:block; font-weight:400; font-size:12px; color:var(--dim); }
+  nav button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--mid); padding:8px 10px; border-radius:8px; cursor:pointer; }
+  nav button:hover { color:var(--text); background:var(--surface); }
+  nav button[aria-current="page"] { color:var(--text); background:var(--surface-2); }
+  nav .count { float:right; color:var(--dim); font-size:12px; }
+  main { overflow:auto; padding:18px 22px; min-width:0; }
+  .search { display:flex; gap:8px; margin-bottom:6px; }
+  .search input { flex:1; background:var(--surface); color:var(--text); border:1px solid var(--border-2); border-radius:10px; padding:11px 14px; font:inherit; font-size:15px; }
+  .search input:focus { outline:none; border-color:var(--cyan); }
+  .hint { color:var(--dim); font-size:12px; margin:0 2px 14px; min-height:18px; }
+  .hint kbd { border:1px solid var(--border-2); border-radius:4px; padding:0 4px; font-size:11px; }
+  h2 { font-size:15px; font-weight:600; margin:4px 0 12px; }
+  .list { display:flex; flex-direction:column; gap:2px; }
+  .row { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:10px; padding:10px; border-radius:10px; cursor:pointer; border:1px solid transparent; }
+  .row:hover { background:var(--surface); }
+  .row[aria-selected="true"] { background:var(--surface-2); border-color:var(--border-2); }
+  .row img, .row .ico { width:18px; height:18px; margin-top:2px; }
+  .row .ico { display:inline-block; border-radius:4px; background:var(--border-2); }
+  .title { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .meta { color:var(--dim); font-size:12px; margin-top:1px; }
+  .snippet { color:var(--mid); font-size:13px; margin-top:4px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .snippet mark { background:rgba(99,192,245,.18); color:var(--text); border-radius:3px; padding:0 1px; }
+  .tags { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; align-items:flex-start; }
+  .tag { font-size:11px; border:1px solid var(--border-2); border-radius:999px; padding:1px 7px; color:var(--mid); white-space:nowrap; }
+  .tag.meaning { border-color:rgba(159,119,205,.5); color:#c3a6e6; }
+  .tag.words { border-color:rgba(99,192,245,.5); color:var(--cyan); }
+  .tag.stale { border-color:rgba(245,185,99,.5); color:var(--warn); }
+  .tag.never { color:var(--dim); }
+  .notice { border:1px solid var(--border-2); background:var(--surface); border-radius:10px; padding:12px 14px; color:var(--mid); margin:6px 0 14px; }
+  .notice.bad { border-color:rgba(255,107,94,.4); color:#ffb3ab; }
+  .notice b { color:var(--text); font-weight:500; }
+  .lanes { color:var(--dim); font-size:12px; margin-bottom:10px; }
+  .btn { background:var(--cyan); color:#05121b; border:0; border-radius:8px; padding:7px 13px; font-weight:600; cursor:pointer; }
+  .btn.ghost { background:none; color:var(--cyan); border:1px solid rgba(99,192,245,.4); font-weight:500; }
+  .btn[disabled] { opacity:.4; cursor:default; }
+  .crumbs { color:var(--dim); font-size:13px; margin-bottom:10px; }
+  .crumbs a { cursor:pointer; }
+  .preview { border-left:1px solid var(--border); overflow:auto; padding:18px 22px; min-width:0; }
+  .preview .empty { color:var(--dim); margin-top:40px; text-align:center; }
+  .preview h1.ptitle { font-size:18px; margin:0 0 4px; }
+  .state { display:flex; gap:8px; align-items:center; margin:10px 0 14px; flex-wrap:wrap; }
+  .doc { border-top:1px solid var(--border); padding-top:12px; color:#d1d5db; overflow-wrap:anywhere; }
+  .doc table { border-collapse:collapse; font-size:12px; margin:8px 0; display:block; overflow:auto; }
+  .doc th, .doc td { border:1px solid var(--border-2); padding:3px 6px; text-align:left; }
+  .doc h1 { font-size:17px; } .doc h2 { font-size:15px; } .doc h3 { font-size:14px; }
+  .doc pre, .doc code { background:var(--surface); border-radius:6px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; margin:6px 0 16px; }
+  .stat { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+  .stat b { display:block; font-size:20px; font-weight:600; }
+  .stat span { color:var(--dim); font-size:12px; }
+  .progress { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin:0 0 16px; }
+  .progress .track { height:8px; background:var(--surface-2); border-radius:999px; overflow:hidden; margin:10px 0 8px; }
+  .progress .fill { height:100%; width:0; background:linear-gradient(90deg,var(--purple),var(--cyan)); transition:width .3s ease; }
+  .progress.done .fill { background:var(--good); }
+  .runbar { margin:12px 4px 0; padding:9px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); cursor:pointer; font-size:12px; }
+  .runbar:hover { border-color:var(--border-2); }
+  .runbar .rtitle { color:var(--text); font-weight:600; }
+  .runbar .rmeta { color:var(--dim); }
+  .runbar .track { height:5px; background:var(--surface-2); border-radius:999px; overflow:hidden; margin:6px 0 5px; }
+  .runbar .fill { height:100%; background:linear-gradient(90deg,var(--purple),var(--cyan)); transition:width .3s ease; }
+  .runbar.done .fill { background:var(--good); }
+  .score { font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; margin-left:6px; }
+  .score b { color:var(--mid); font-weight:600; }
+  .hideweak .weakrow { display:none; } .weakrow { opacity:.75; } .weaktoggle { margin:8px 0; font-size:12px; }
+  .weak { margin-top:10px; } .weak summary { cursor:pointer; color:var(--dim); font-size:13px; padding:6px 0; }
+  .progress .now { color:var(--mid); font-size:13px; min-height:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .progress .counts { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--dim); margin-top:6px; }
+  .progress .counts b { color:var(--text); font-weight:600; }
+  .log { max-height:220px; overflow:auto; font-size:12px; color:var(--mid); margin-top:10px; border-top:1px solid var(--border); padding-top:8px; }
+  .log div { padding:1px 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .log .ok { color:var(--good); } .log .bad { color:var(--bad); } .log .skip { color:var(--dim); }
+  .answercard { background:var(--surface); border:1px solid rgba(159,119,205,.35); border-radius:12px; padding:14px 16px; margin:0 0 16px; }
+  .answercard .atext { font-size:15px; color:var(--text); margin-bottom:10px; white-space:pre-wrap; }
+  table.ans { border-collapse:collapse; font-size:12px; width:100%; display:block; overflow:auto; margin:6px 0; }
+  table.ans th, table.ans td { border-bottom:1px solid var(--border); padding:4px 8px; text-align:left; vertical-align:top; }
+  table.ans th { color:var(--dim); font-weight:500; }
+  pre.cy { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:8px; font-size:11px; overflow:auto; color:#d1d5db; }
+  .path { font-size:12px; color:var(--dim); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .path a { color:var(--mid); } .path a:hover { color:var(--cyan); } .path span { color:var(--border-2); }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 10px; }
+  .toolbar select { background:var(--surface); color:var(--text); border:1px solid var(--border-2); border-radius:8px; padding:5px 8px; font:inherit; font-size:12px; }
+  button.chip { font:inherit; font-size:12px; color:var(--mid); background:var(--surface); border:1px solid var(--border-2); border-radius:999px; padding:3px 10px; cursor:pointer; }
+  button.chip:hover { border-color:var(--cyan); color:var(--text); } button.chip b { color:var(--text); font-weight:500; }
+  .saved { display:flex; gap:6px; flex-wrap:wrap; margin:-6px 0 10px; }
+  .saved .x { margin-left:4px; color:var(--dim); }
+  .snippet .src { color:var(--dim); font-size:11px; }
+  .clauses { margin:8px 0 12px; border:1px solid var(--border); border-radius:10px; padding:8px 12px; background:var(--surface); }
+  .clause { padding:6px 0; border-top:1px solid var(--border); } .clause:first-of-type { border-top:0; }
+  .ccat { font-size:12px; color:#c3a6e6; } .ctext { font-size:13px; color:#d1d5db; }
+  blockquote { margin:6px 0; padding-left:10px; border-left:2px solid var(--border-2); color:var(--mid); }
+  .choice { margin:-4px 0 10px; font-size:12px; min-height:16px; }
+  .how { display:none; max-width:820px; margin:0 auto; padding:10px 22px 60px; color:var(--mid); }
+  .how:target { display:block; }
+  .how h2 { color:var(--text); margin-top:22px; }
+  .how pre { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:10px; overflow:auto; font-size:12px; color:#d1d5db; }
+  footer.howlink { position:fixed; bottom:30px; right:14px; font-size:12px; z-index:10000; }
+  footer.howlink a { color:var(--dim); }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <nav aria-label="Drive">
+    <div class="brand">Drive<small id="who">Google Drive</small></div>
+    <button data-view="search" aria-current="page">Search</button>
+    <button data-view="recent">Recent</button>
+    <button data-view="starred">Starred</button>
+    <button data-view="folders">Folders</button>
+    <button data-view="agreements">Agreements</button>
+    <button data-view="people">People</button>
+    <button data-view="storage">Storage</button>
+    <button data-view="index">Index <span class="count" id="indexCount"></span></button>
+    <div class="runbar" id="runbar" role="status" aria-live="polite" title="Open the indexing run" hidden></div>
+  </nav>
+  <main id="main" aria-live="polite"></main>
+  <section class="preview" id="preview" aria-label="Preview"><div class="empty">Select a file to read it here.</div></section>
+</div>
+
+<section class="how" id="how-it-works">
+  <p><a href="#">← Back to Drive</a></p>
+  <h2>The data</h2>
+  <p>Two sources, both your own. <b>Drive itself</b>, asked live under your Google sign-in every time you search, open a folder or list recent and starred files: nothing about a file is stored except what the index keeps. <b>The index</b>: the text of the Drive files you chose to index, stored in this world's documents store, chunked by heading and embedded so it can be searched by meaning. Each indexed file is a document with uri <code>drive://&lt;file id&gt;</code>, tag <code>drive</code>, and Drive's own modified time as its version, so "indexed" means "the text of that version". The realm is <code>google</code>; its Drive files are also <code>File</code>s, so a question about your files reaches Drive the same way it reaches a folder on disk.</p>
+  <h2>The questions</h2>
+  <p><b>Search</b> runs three views at once and merges them, one row per file. A file found by more than one is ranked higher (reciprocal rank fusion: each list contributes 1/(60 + rank)).</p>
+  <pre>DriveSearch — indexed files ABOUT the words (meaning, fused with words), with the passage
+MATCH (:Concept {value: $q})-[r:RELEVANT_TO]->(d:Document) WHERE 'drive' IN d.tags
+RETURN substring(d.uri, 8) AS fileId, d.title AS title, r.snippet AS snippet, r.score AS score, r.rank AS rank …
+
+DriveSearchWords — indexed files that CONTAIN the words, with the passage
+MATCH (:Concept {value: $q})-[r:RELEVANT_TO {via: 'keyword'}]->(d:Document) WHERE 'drive' IN d.tags …
+
+DriveSearchLive — every Drive file whose text or name contains the words (Drive's own search)
+MATCH (:Concept {value: $q})-[r:RELEVANT_TO {via: 'keyword'}]->(f:GoogleDriveFile)
+RETURN f.fileId, f.name, f.kind, f.ownerName, f.modifiedAt, f.url, r.rank …</pre>
+  <p><b>Recent</b> is <code>DriveRecent</code> with <code>since</code> set to seven days before you opened the page; Drive applies the date itself. <b>Starred</b> is <code>DriveStarred</code>. <b>Folders</b> finds folders by name with <code>DriveFolders</code> and lists one with <code>DriveFolder</code> (folders first).</p>
+  <p><b>Reading a file</b> asks Drive for it through the gateway: a Doc exported as Markdown (<code>drive.filesExport</code>), a Sheet read tab by tab (<code>sheets.spreadsheetsGet</code>, <code>sheets.spreadsheetsValuesBatchGet</code>) and set out as one table per tab, Slides exported as text, a text file downloaded. That is exactly the text the index stores. <b>Index state</b> compares the version the index holds (<code>ingest.status</code> for <code>drive://&lt;id&gt;</code>) with Drive's modified time. <b>Index now</b>, <b>Index this folder</b> and <b>Sync</b> run from this page, three files at a time, and store each file with <code>ingest.document</code>: uri <code>drive://&lt;id&gt;</code>, tag <code>drive</code>, Drive's modified time as the version. A file whose held version matches Drive's is counted as current and not exported. Sync covers the Docs, Sheets, Slides and text files you opened, changed or starred in the last 30 days, up to 500. The bar, the counts and the line per file are the run itself, not an estimate. The Index page lists <code>GET /api/v1/documents?tag=drive</code>.</p>
+  <p><b>PDF and Office files</b> (Word, PowerPoint, Excel) are fetched from Drive as they are (<code>drive.filesGet</code> with <code>alt=media</code>) and handed to the document store, which converts them with docling, keeping headings and tables, so the index holds exactly what the converter read.</p>
+  <p><b>Agreements.</b> When a file whose name or opening reads like a contract is indexed, its text as the store holds it is read once by the world's model (<code>ai.complete</code>) and recorded as a <code>DriveAgreement</code> (<code>repository.createEntry</code>): parties and counterparty, signatories and emails, kind, governing law, effective date, signed or draft, any non-compete and what it restricts, and key points. These are what the document says, not checked facts: a signature block left empty reads as unsigned even if a signed copy exists elsewhere. Each reading is kept; the views take the latest per file.</p>
+  <pre>DriveAgreements — every agreement, newest first
+NonCompetes — the ones with a non-compete, with what each restricts
+ExecutedAgreementsByCounterparty — signed agreements counted per counterparty
+AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, by governing law, and the emails given
+(each starts: MATCH (x:DriveAgreement) WITH x.fileId AS f, max(x.readAt) AS at MATCH (a:DriveAgreement {fileId: f, readAt: at}))</pre>
+  <h2>When it looks wrong</h2>
+  <p>"No matches" under the meaning lane with matches under Drive means the files are not indexed: index them, or run Sync. A file marked <b>changed since indexed</b> answers from its older text until it is indexed again. A PDF or Office file appears under meaning only once it is indexed; an agreement appears on the Agreements page only once its file is indexed. A search that fails says so in red: it is not the same as no results. If Google sign-in has lapsed, every lane that asks Drive fails until you sign in again.</p>
+  <h2>What made this possible</h2>
+  <p>The page asks the world by view name when it opens; there is no backend of its own. Drive's files are a graph type reached by query, with the filters sent to Drive as Drive's own search terms, so "recent" and "starred" are one call each, never a scan. Meaning search runs inside the same query language as the live Drive search, over a store held to Drive by a tag applied inside the index, so other documents never crowd Drive's out of the top results.</p>
+</section>
+
+<footer class="howlink"><a href="#how-it-works">How it works</a></footer>
+
+<script>
+/* Search first: three lanes answered at once and merged per file, so one box finds a file by what it
+   is about, by its exact words, or by Drive's own search when it is not indexed. Everything else —
+   recent, starred, folders, the index — is one view or one gateway call when its tab opens. */
+(() => {
+  const escapeHtml = (s) => embabel.html.escape(String(s ?? ''));
+  const GOOGLE = 'google-workspace';
+  const RRF = 60;
+  const main = document.getElementById('main');
+  const preview = document.getElementById('preview');
+
+  let current = 'search';
+  let held = new Map();          // fileId -> {version, indexedAt} from the index listing
+  let heldLoaded = false;
+  let rows = [];                 // the rows on screen, for keyboard navigation
+  let selected = -1;
+  let searchSeq = 0;
+  let searchAbort = null;
+  let lastQuery = '';
+  let lastResults = null;
+  let folderTrail = [];          // [{fileId, title}]
+  let localPrefix = '';          // the local folder on screen, e.g. 'samples/contracts'
+
+  const KIND_LABEL = { doc: 'Doc', sheet: 'Sheet', slides: 'Slides', folder: 'Folder', pdf: 'PDF', word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', image: 'Image', video: 'Video', audio: 'Audio', text: 'Text', form: 'Form', drawing: 'Drawing', archive: 'Archive', other: 'File' };
+  const READABLE = new Set(['doc', 'sheet', 'slides', 'text', 'pdf', 'word', 'powerpoint', 'excel']);
+
+  function ago(iso) {
+    if (!iso) return '';
+    const s = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + ' min ago';
+    if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+    if (s < 86400 * 30) return Math.floor(s / 86400) + ' d ago';
+    return embabel.format.date(iso, { dateStyle: 'medium' });
+  }
+
+  async function view(name, args, signal) {
+    const env = await embabel.views.invoke(name, args || {}, { cache: false, signal });
+    if (!env || env.status === 'FAILED' || env.error) {
+      throw new Error((env && env.error && env.error.message) || name + ' did not complete.');
+    }
+    return { rows: Array.isArray(env.data) ? env.data : [], warnings: env.warnings || [] };
+  }
+
+  async function getJson(url, init) {
+    const r = await fetch(url, Object.assign({ credentials: 'include', headers: { Accept: 'application/json' } }, init || {}));
+    if (!r.ok) throw new Error(url + ' answered ' + r.status);
+    return r.json();
+  }
+
+  /* ---------- Google sign-in ---------- */
+  async function googleStatus() {
+    try {
+      const providers = await getJson('/api/v1/auth/oauth2/providers');
+      return providers.find((p) => p.name === GOOGLE) || null;
+    } catch (_) { return null; }
+  }
+
+  function paintSignIn(p) {
+    main.innerHTML = `
+      <h2>Sign in to Google</h2>
+      <div class="notice">${p && p.status === 'not-configured'
+        ? 'Google sign-in is not set up on this server yet. Whoever runs it adds a Google client app once, under Settings → Keys and connections; then you sign in here with one click.'
+        : 'Drive is searched under your own Google account. Google shows you what you are allowing before anything is shared.'}</div>
+      ${p && p.status === 'ready' ? '<button class="btn" id="signin">Sign in with Google</button> <span class="meta" id="signwait"></span>' : ''}`;
+    const b = document.getElementById('signin');
+    if (!b) return;
+    b.addEventListener('click', () => {
+      window.open('/api/v1/auth/oauth2/authorize/' + GOOGLE + '?returnTo=' + encodeURIComponent(location.pathname), '_blank');
+      document.getElementById('signwait').textContent = 'Waiting for Google…';
+      const t = setInterval(async () => {
+        const s = await googleStatus();
+        if (s && s.status === 'connected') { clearInterval(t); start(s); }
+      }, 4000);
+    });
+  }
+
+  /* ---------- the index listing: what is held, at which version ---------- */
+  async function loadHeld() {
+    try {
+      const listing = await getJson('/api/v1/documents?tag=file');
+      held = new Map((listing.documents || []).map((d) => [d.uri, d]));
+      heldLoaded = true;
+    } catch (_) { heldLoaded = false; }
+    document.getElementById('indexCount').textContent = heldLoaded ? String(held.size) : '';
+  }
+
+  /* A file's index uri: every store's file is indexed under one, the same its Document carries. */
+  const uriOf = (r) => r.uri || (r.fileId ? 'drive://' + r.fileId : 'folder://' + r.path);
+
+  function indexTag(uri, modifiedAt, kind) {
+    if (!heldLoaded) return '';
+    const h = held.get(uri);
+    if (!h) return kind && !READABLE.has(kind) ? '' : '<span class="tag never">not indexed</span>';
+    if (modifiedAt && h.sourceModifiedAt && h.sourceModifiedAt !== modifiedAt) return '<span class="tag stale">changed since indexed</span>';
+    return '';
+  }
+
+  /* ---------- rows ---------- */
+  function highlight(text, q) {
+    const safe = escapeHtml(text || '');
+    const words = (q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!words.length) return safe;
+    return safe.replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<mark>$1</mark>');
+  }
+
+  function rowHtml(r, i, q) {
+    const icon = r.icon ? `<img src="${escapeHtml(r.icon)}" alt="">` : '<span class="ico"></span>';
+    const meta = [r.kind ? KIND_LABEL[r.kind] || r.kind : '', r.owner && r.mine === false ? 'from ' + r.owner : '', r.modifiedAt ? 'changed ' + ago(r.modifiedAt) : (r.indexedAt ? 'indexed ' + ago(r.indexedAt) : ''), r.sizeBytes ? bytes(r.sizeBytes) : '']
+      .filter(Boolean).map(escapeHtml).join(' · ');
+    const lanes = (r.lanes || []).map((l) => l === 'meaning' ? `<span class="tag meaning" title="How close the best passage is in meaning, 0 to 1. Unrelated files score about 0.55 here; 1 means it has the words.">about it ${r.meaningScore != null ? r.meaningScore.toFixed(2) : ''}</span>` : l === 'words' ? '<span class="tag words">has the words</span>' : l === 'live' ? `<span class="tag" title="Found by ${r.store === 'drive' ? "Drive's own" : 'a'} word search, asked now">live</span>` : '').join('');
+    return `<div class="row${r.weak ? ' weakrow' : ''}" role="option" data-i="${i}" aria-selected="${i === selected}">
+      ${icon}
+      <div><div class="title">${escapeHtml(r.title || r.fileId)}</div>
+        <div class="meta">${meta}</div>
+        ${r.trail ? pathHtml(r.trail) : r.store === 'drive' || r.fileId ? '' : localPathHtml(r.path)}
+        ${r.snippet ? `<div class="snippet">${highlight(r.snippet, q)}${r.liveExtract ? ' <span class="src">from the file</span>' : ''}</div>` : ''}</div>
+      <div class="tags">${r.store === 'folder' ? '<span class="tag">your folders</span>' : r.store === 'drive' ? '<span class="tag">Drive</span>' : ''}${lanes}${indexTag(uriOf(r), r.modifiedAt, r.kind)}</div>
+    </div>`;
+  }
+
+  function paintRows(list, q, container) {
+    rows = list;
+    selected = -1;
+    container.innerHTML = list.map((r, i) => rowHtml(r, i, q)).join('');
+    wireRows(container);
+  }
+
+  /* A row opens its file; a folder in its path opens that folder here, with the path above it as the trail. */
+  function wireRows(container) {
+    container.querySelectorAll('.row').forEach((el) => {
+      if (el.dataset.wired) return;
+      el.dataset.wired = '1';
+      el.addEventListener('click', (e) => {
+        const a = e.target.closest('a[data-folder]');
+        if (a) {
+          e.preventDefault(); e.stopPropagation();
+          const r = rows[Number(el.dataset.i)];
+          const depth = Number(a.dataset.depth);
+          folderTrail = (r.trail || []).slice(0, depth + 1).map((p) => ({ fileId: p.id, title: p.name }));
+          show('folder');
+          return;
+        }
+        const local = e.target.closest('a[data-local]');
+        if (local) { e.preventDefault(); e.stopPropagation(); localPrefix = local.dataset.local; show('localfolder'); return; }
+        if (e.target.closest('a[href]')) return;
+        select(Number(el.dataset.i));
+      });
+    });
+  }
+
+  function select(i) {
+    if (i < 0 || i >= rows.length) return;
+    selected = i;
+    document.querySelectorAll('.row').forEach((el) => el.setAttribute('aria-selected', String(Number(el.dataset.i) === i)));
+    const el = document.querySelector(`.row[data-i="${i}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest' });
+    const r = rows[i];
+    if (r.kind === 'folder') { folderTrail.push({ fileId: r.fileId, title: r.title }); show('folder'); return; }
+    openPreview(r);
+  }
+
+  /* ---------- answers: a question gets an answer, not only files ----------
+     A question goes to the world's own question answering (kg.ask), which writes one query over
+     everything it holds about Drive: files, indexed text, and what each agreement says. The rows
+     it returns are the answer; the model then says them in a sentence or two, naming only what the
+     rows contain. Both are shown, with the query, so the sentence can always be checked. */
+  /* What the input is: a file to find ('Schilling contract'), a topic to search by meaning
+     ('equity compensation'), or a question to answer ('who do we have the most signed agreements
+     with?'). Plain cases are decided by rule; the rest by the world's cheapest model, in parallel
+     with the search so it adds no wait. The person can always switch: the page says which it chose. */
+  const QUESTION_WORD = /^(who|whom|whose|what|what's|which|when|where|why|how|show me|list|give me|tell me|do i|do we|does|did|is there|are there|have we|has|can|compare|summari[sz]e|explain)\b/i;
+  const QUESTION_SHAPE = /\b(most|latest|newest|oldest|how many|compare|versus|vs\.?|differ|key points|summary of|between)\b/i;
+  function ruleKind(q) {
+    const t = q.trim();
+    if (!t) return 'find';
+    if (/^".*"$/.test(t) || /\.[a-z0-9]{2,4}$/i.test(t)) return 'find';              // a quoted phrase or a file name
+    if (/\?\s*$/.test(t) || QUESTION_WORD.test(t)) return 'question';
+    const words = t.split(/\s+/).length;
+    if (words <= 2 && !QUESTION_SHAPE.test(t)) return 'find';
+    if (QUESTION_SHAPE.test(t)) return 'question';
+    return null;                                                                       // undecided: ask the model
+  }
+  const classifyCache = new Map();
+  async function classifyQuery(q) {
+    const rule = ruleKind(q);
+    if (rule) return { kind: rule, by: 'rule' };
+    if (classifyCache.has(q)) return classifyCache.get(q);
+    let out = { kind: 'topic', by: 'default' };
+    try {
+      const [c] = await gateway.ai.classify({
+        instruction: 'Someone typed this into the search box of their file store. Is it the name or words of a FILE they want to find, a TOPIC whose files they want, or a QUESTION they want answered (an answer, comparison, count, latest, who, or summary drawn from their documents)?',
+        items: [q], categories: 'file,topic,question', role: 'cheap' });
+      const k = String(c && c.category || '').toLowerCase();
+      out = { kind: k === 'question' ? 'question' : k === 'file' ? 'find' : 'topic', by: 'model', reason: c && c.reason };
+    } catch (_) { /* the model is unavailable: search, and offer to ask */ }
+    classifyCache.set(q, out);
+    return out;
+  }
+  const overrides = new Map();   // query -> 'question' | 'search', the person's own choice this session
+  const isQuestion = (q) => overrides.get(q) === 'question' || (overrides.get(q) !== 'search' && ruleKind(q) === 'question');
+
+  /* Says how the input was taken, and offers the other way. */
+  function paintChoice(q, as, why) {
+    const el = document.getElementById('choice');
+    if (!el) return;
+    el.innerHTML = as === 'question'
+      ? `Answering as a question <span class="meta">(${escapeHtml(why)})</span> · <a href="#" id="flip">just search</a>`
+      : `Searching <span class="meta">(${escapeHtml(why)})</span> · <a href="#" id="flip">ask it as a question</a>`;
+    document.getElementById('flip').addEventListener('click', (e) => {
+      e.preventDefault();
+      overrides.set(q, as === 'question' ? 'search' : 'question');
+      runSearch(q);
+    });
+  }
+
+  function answerPrompt(q, rows, warnings) {
+    return `Answer the question from these rows only, in one to three plain sentences. Name the documents or people the rows name.
+If the rows do not answer it, say what they do show and what is missing. Do not add anything the rows do not contain.
+${warnings.length ? 'Caveats to repeat if they matter: ' + warnings.join(' | ') + '\n' : ''}Question: ${q}
+Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
+  }
+
+  function cell(v) {
+    if (v === null || v === undefined) return '';
+    if (Array.isArray(v)) return v.map(cell).join(', ');
+    if (typeof v === 'object') return JSON.stringify(v);
+    const s = String(v);
+    return /^https?:\/\//.test(s) ? `<a href="${escapeHtml(s)}" target="_blank" rel="noopener noreferrer">open</a>` : escapeHtml(s);
+  }
+
+  async function runAnswer(q, mine) {
+    const box = document.getElementById('answer');
+    if (!box) return;
+    box.innerHTML = `<div class="notice"><b>Answering…</b> <span class="meta">writing a query over your Drive, its indexed text and its agreements</span></div>`;
+    let res;
+    try {
+      res = await gateway.kg.ask({ question: q, scope: 'files' });
+    } catch (e) {
+      if (mine === searchSeq) box.innerHTML = `<div class="notice bad"><b>The question was not answered</b>, so this is not a "no": ${escapeHtml(e.message)}</div>`;
+      return;
+    }
+    if (mine !== searchSeq) return;
+    const rows = Array.isArray(res.rows) ? res.rows : [];
+    const warnings = (res.warnings || []).filter((w) => !/^FILTERED_IN_GRAPH/.test(w));
+    const cols = rows.length ? Object.keys(rows[0]) : [];
+    const table = rows.length
+      ? `<table class="ans"><tr>${cols.map((c) => `<th>${escapeHtml(c.replace(/^[a-z]+\./, ''))}</th>`).join('')}</tr>${rows.slice(0, 25).map((r) => `<tr>${cols.map((c) => `<td>${cell(r[c])}</td>`).join('')}</tr>`).join('')}</table>${rows.length > 25 ? `<div class="meta">and ${rows.length - 25} more rows</div>` : ''}`
+      : '';
+    const query = res.cypher ? `<details><summary class="meta">How this was answered</summary><pre class="cy">${escapeHtml(res.cypher)}</pre>${warnings.length ? `<div class="meta">${warnings.map(escapeHtml).join('<br>')}</div>` : ''}</details>` : '';
+    box.innerHTML = `<div class="answercard"><div class="atext" id="atext">${rows.length ? '<span class="meta">Summarising…</span>' : escapeHtml(res.note || res.hint || 'No rows answer this. If the documents are not indexed yet, index them and ask again.')}</div>${table}${query}</div>`;
+    if (!rows.length) return;
+    try {
+      const said = await gateway.ai.complete({ prompt: answerPrompt(q, rows, warnings) });
+      if (mine !== searchSeq) return;
+      const text = typeof said === 'string' ? said : (said && (said.text || said.content)) || '';
+      document.getElementById('atext').textContent = text.trim() || 'The rows below answer it.';
+    } catch (e) {
+      if (mine === searchSeq) document.getElementById('atext').textContent = 'The rows below are the answer.';
+    }
+  }
+
+  /* ---------- where a file lives: folder paths, resolved once per folder ----------
+     Drive's API gives a file its parent's id and nothing more, so a path is walked up parent by
+     parent. Each folder is fetched once per page and shared by every row under it. */
+  const folderCache = new Map();   // folderId -> Promise<{id, name, parent}>
+  const metaCache = new Map();     // fileId -> Promise<Drive file metadata>
+  const META = 'id,name,mimeType,modifiedTime,size,quotaBytesUsed,parents,webViewLink,iconLink,ownedByMe,owners(displayName,emailAddress),md5Checksum';
+
+  function folderOf(id) {
+    if (!folderCache.has(id)) {
+      folderCache.set(id, gateway.drive.filesGet({ fileId: id, fields: 'id,name,parents', supportsAllDrives: true })
+        .then((f) => ({ id: f.id, name: f.name, parent: (f.parents || [])[0] }))
+        .catch(() => null));
+    }
+    return folderCache.get(id);
+  }
+
+  function metaOf(fileId) {
+    if (!metaCache.has(fileId)) {
+      metaCache.set(fileId, gateway.drive.filesGet({ fileId, fields: META, supportsAllDrives: true }).catch(() => null));
+    }
+    return metaCache.get(fileId);
+  }
+
+  /** The folders from the top down to [parentId]: [{id, name}], at most 8 levels. */
+  async function pathTo(parentId) {
+    const out = [];
+    let id = parentId;
+    for (let i = 0; id && i < 8; i++) {
+      const f = await folderOf(id);
+      if (!f) break;
+      out.unshift({ id: f.id, name: f.name });
+      id = f.parent;
+    }
+    return out;
+  }
+
+  /** Bounded concurrency over a list, so a page of results never fans out past a few calls at once. */
+  async function each(list, n, fn) {
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) await fn(list[i++]); }));
+  }
+
+  /* A local file's path, folder by folder; each opens that folder here. */
+  function localPathHtml(path) {
+    if (!path || typeof path !== 'string' || !path.includes('/')) return '';
+    const parts = path.split('/').slice(0, -1);
+    return '<div class="path">' + parts.map((name, i) =>
+      `<a href="#" data-local="${escapeHtml(parts.slice(0, i + 1).join('/'))}">${escapeHtml(name)}</a>`).join(' <span>›</span> ') + '</div>';
+  }
+
+  function pathHtml(path) {
+    if (!path || !path.length) return '';
+    return '<div class="path">' + path.map((p, i) =>
+      `<a href="#" data-folder="${escapeHtml(p.id)}" data-depth="${i}">${escapeHtml(p.name)}</a>`).join(' <span>›</span> ') + '</div>';
+  }
+
+  /**
+   * Fill in what a hit lacks (kind, owner, date, size, folder) for the rows on screen, then its
+   * path. Rows from the index carry only a title and a passage; Drive is asked once per file.
+   */
+  async function enrich(list, container, mine) {
+    const shown = list.slice(0, 30).filter((r) => r.fileId);
+    await each(shown, 6, async (r) => {
+      if (!r.parentId || !r.kind || r.sizeBytes === undefined) {
+        const m = await metaOf(r.fileId);
+        if (m) {
+          r.parentId = r.parentId || (m.parents || [])[0];
+          r.mimeType = r.mimeType || m.mimeType;
+          r.kind = r.kind || kindFromMime(m.mimeType);
+          r.owner = r.owner || (m.owners && m.owners[0] && m.owners[0].displayName);
+          r.mine = r.mine === undefined ? m.ownedByMe : r.mine;
+          r.modifiedAt = r.modifiedAt || m.modifiedTime;
+          r.sizeBytes = r.sizeBytes ?? (m.size ? Number(m.size) : undefined);
+          r.icon = r.icon || m.iconLink;
+          r.url = r.url || m.webViewLink;
+        }
+      }
+      if (mine !== searchSeq) return;
+      r.trail = r.parentId ? await pathTo(r.parentId) : [];
+      if (mine !== searchSeq) return;
+      const el = container.querySelector(`.row[data-i="${list.indexOf(r)}"]`);
+      if (el) el.outerHTML = rowHtml(r, list.indexOf(r), lastQuery);
+    });
+    wireRows(container);
+  }
+
+  function kindFromExt(ext) {
+    const e = String(ext || '').toLowerCase();
+    return { pdf: 'pdf', doc: 'word', docx: 'word', xls: 'excel', xlsx: 'excel', csv: 'excel', ppt: 'powerpoint', pptx: 'powerpoint', md: 'text', txt: 'text', json: 'text', png: 'image', jpg: 'image', jpeg: 'image' }[e] || 'other';
+  }
+
+  function kindFromMime(m) {
+    if (!m) return 'other';
+    if (m === MIME.doc) return 'doc'; if (m === MIME.sheet) return 'sheet'; if (m === MIME.slides) return 'slides'; if (m === MIME.folder) return 'folder';
+    if (m === 'application/pdf') return 'pdf';
+    if (/wordprocessing|msword/.test(m)) return 'word'; if (/spreadsheet|ms-excel|csv/.test(m)) return 'excel';
+    if (/presentation|powerpoint/.test(m)) return 'powerpoint'; if (m.startsWith('image/')) return 'image';
+    if (m.startsWith('video/')) return 'video'; if (m.startsWith('text/')) return 'text';
+    return 'other';
+  }
+
+  /* ---------- extracts for live hits: the passage around the words, from the file itself ---------- */
+  function extractAround(text, q) {
+    const words = (q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+    const lower = text.toLowerCase();
+    let at = -1;
+    for (const w of words) { const i = lower.indexOf(w); if (i >= 0 && (at < 0 || i < at)) at = i; }
+    if (at < 0) return '';
+    const start = Math.max(0, text.lastIndexOf('\n', at - 1) + 1, at - 160);
+    return (start > 0 ? '… ' : '') + text.slice(start, at + 240).replace(/\s+/g, ' ').trim() + ' …';
+  }
+
+  async function liveExtracts(list, container, q, mine) {
+    const wanted = list.slice(0, 12).filter((r) => r.fileId && !r.snippet && [MIME.doc, MIME.slides].includes(r.mimeType)).slice(0, 8);
+    await each(wanted, 4, async (r) => {
+      try {
+        const text = await exportAs(r.fileId, r.mimeType === MIME.doc ? ['text/plain'] : ['text/plain']);
+        const ex = extractAround(text, q);
+        if (!ex || mine !== searchSeq) return;
+        r.snippet = ex; r.liveExtract = true;
+        const el = container.querySelector(`.row[data-i="${list.indexOf(r)}"]`);
+        if (el) el.outerHTML = rowHtml(r, list.indexOf(r), q);
+      } catch (_) { /* no extract for this one: the row stands without it */ }
+    });
+    wireRows(container);
+  }
+
+  /* ---------- sorting and filtering a result list ---------- */
+  let resultView = { sort: 'relevance', kind: '', owner: '' };
+
+  function toolbarHtml(list) {
+    const kinds = [...new Set(list.map((r) => r.kind).filter(Boolean))].sort();
+    const owners = [...new Set(list.map((r) => r.owner).filter(Boolean))].sort();
+    const opt = (v, l, cur) => `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(l)}</option>`;
+    return `<div class="toolbar">
+      <select id="tsort">${opt('relevance', 'Best match', resultView.sort)}${opt('newest', 'Newest first', resultView.sort)}${opt('oldest', 'Oldest first', resultView.sort)}${opt('largest', 'Largest first', resultView.sort)}${opt('name', 'Name', resultView.sort)}</select>
+      <select id="tkind">${opt('', 'Any kind', resultView.kind)}${kinds.map((k) => opt(k, KIND_LABEL[k] || k, resultView.kind)).join('')}</select>
+      <select id="towner">${opt('', 'Anyone', resultView.owner)}${owners.map((o) => opt(o, o, resultView.owner)).join('')}</select>
+      <button class="btn ghost" id="saveSearch" title="Keep this search in this browser">Save search</button></div>`;
+  }
+
+  function applyView(list) {
+    let out = list.filter((r) => (!resultView.kind || r.kind === resultView.kind) && (!resultView.owner || r.owner === resultView.owner));
+    const t = (r) => (r.modifiedAt ? new Date(r.modifiedAt).getTime() : 0);
+    if (resultView.sort === 'newest') out = [...out].sort((a, b) => t(b) - t(a));
+    if (resultView.sort === 'oldest') out = [...out].sort((a, b) => t(a) - t(b));
+    if (resultView.sort === 'largest') out = [...out].sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0));
+    if (resultView.sort === 'name') out = [...out].sort((a, b) => String(a.title).localeCompare(String(b.title)));
+    return out;
+  }
+
+  /* ---------- saved searches, kept in this browser ---------- */
+  function savedSearches() {
+    try { return JSON.parse(localStorage.getItem('drive.saved') || '[]'); } catch (_) { return []; }
+  }
+  function saveSearch(q) {
+    try { localStorage.setItem('drive.saved', JSON.stringify([q, ...savedSearches().filter((s) => s !== q)].slice(0, 12))); } catch (_) { /* storage unavailable: nothing kept */ }
+  }
+  function forgetSearch(q) {
+    try { localStorage.setItem('drive.saved', JSON.stringify(savedSearches().filter((s) => s !== q))); } catch (_) { /* nothing kept */ }
+  }
+
+  /* ---------- a folder: its size, and search down through it ---------- */
+  async function subtree(folderId, maxFolders) {
+    const ids = [folderId];
+    for (let i = 0; i < ids.length && ids.length < maxFolders; i++) {
+      const kids = await listFiles(`trashed = false and mimeType = '${MIME.folder}' and '${ids[i].replace(/'/g, "\\'")}' in parents`, maxFolders, 'name');
+      for (const k of kids) if (ids.length < maxFolders) ids.push(k.fileId);
+    }
+    return ids;
+  }
+
+  async function searchUnder(folderId, q) {
+    const ids = await subtree(folderId, 60);
+    const words = q.replace(/'/g, "\\'");
+    const out = [];
+    for (let i = 0; i < ids.length; i += 20) {
+      const parents = ids.slice(i, i + 20).map((id) => `'${id}' in parents`).join(' or ');
+      const page = await gateway.drive.filesList({ q: `trashed = false and (${parents}) and fullText contains '${words}'`, fields: `files(${META}),nextPageToken`, pageSize: 100, spaces: 'drive', includeItemsFromAllDrives: true, supportsAllDrives: true });
+      for (const f of page.files || []) out.push(rowFromDrive(f));
+    }
+    return { rows: out, folders: ids.length };
+  }
+
+  function rowFromDrive(f) {
+    return { fileId: f.id, title: f.name, mimeType: f.mimeType, kind: kindFromMime(f.mimeType), owner: f.owners && f.owners[0] && f.owners[0].displayName,
+      mine: f.ownedByMe, modifiedAt: f.modifiedTime, sizeBytes: f.size ? Number(f.size) : undefined, icon: f.iconLink, url: f.webViewLink,
+      parentId: (f.parents || [])[0], md5: f.md5Checksum, quota: f.quotaBytesUsed ? Number(f.quotaBytesUsed) : undefined,
+      store: 'drive', uri: 'drive://' + f.id };
+  }
+
+  function bytes(n) {
+    if (n === undefined || n === null || isNaN(n)) return '';
+    const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; let v = Number(n);
+    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    return (i ? v.toFixed(v < 10 ? 1 : 0) : v) + ' ' + u[i];
+  }
+
+  /* ---------- storage: the largest files, and duplicates ---------- */
+  async function paintStorage() {
+    main.innerHTML = `
+      <h2>Storage</h2>
+      <p class="meta" style="font-size:13px">What takes the space in your own Drive, and the files you have more than once. Google Docs, Sheets and Slides take no storage, so they are not counted.</p>
+      <h2 style="margin-top:6px">Largest files</h2><div class="list" id="large"><div class="lanes">Asking Drive…</div></div>
+      <h2 style="margin-top:18px">Duplicates <span class="meta" style="font-weight:400">identical content, by Drive's checksum</span></h2>
+      <div id="dupe"><button class="btn ghost" id="findDupes">Find duplicates</button> <span class="meta">reads up to 3000 of your files' checksums</span></div>`;
+    const mine = ++searchSeq;
+    try {
+      const page = await gateway.drive.filesList({ q: "trashed = false and 'me' in owners and mimeType != 'application/vnd.google-apps.folder'", orderBy: 'quotaBytesUsed desc', pageSize: 40, fields: `files(${META})`, spaces: 'drive' });
+      if (mine !== searchSeq) return;
+      const list = (page.files || []).map(rowFromDrive).filter((r) => r.quota > 0);
+      const total = list.reduce((n, r) => n + (r.quota || 0), 0);
+      const box = document.getElementById('large');
+      if (!list.length) { box.innerHTML = '<div class="notice">None of your files take storage.</div>'; return; }
+      list.forEach((r) => { r.snippet = bytes(r.quota); });
+      box.innerHTML = `<div class="lanes">The ${list.length} largest take ${bytes(total)}.</div>`;
+      const inner = document.createElement('div'); inner.className = 'list'; box.appendChild(inner);
+      paintRows(list, '', inner);
+      enrich(list, inner, mine);
+    } catch (e) {
+      if (mine === searchSeq) document.getElementById('large').innerHTML = `<div class="notice bad"><b>Drive did not answer</b>: ${escapeHtml(e.message)}</div>`;
+    }
+    document.getElementById('findDupes').addEventListener('click', () => findDuplicates(mine));
+  }
+
+  async function findDuplicates(mine) {
+    const box = document.getElementById('dupe');
+    box.innerHTML = '<div class="lanes">Reading checksums…</div>';
+    try {
+      const out = [];
+      let pageToken;
+      do {
+        const page = await gateway.drive.filesList({ q: "trashed = false and 'me' in owners and mimeType != 'application/vnd.google-apps.folder'", fields: `files(${META}),nextPageToken`, pageSize: 1000, pageToken, spaces: 'drive' });
+        for (const f of page.files || []) if (f.md5Checksum) out.push(rowFromDrive(f));
+        pageToken = page.nextPageToken;
+        if (mine !== searchSeq) return;
+        box.innerHTML = `<div class="lanes">Read ${out.length} files…</div>`;
+      } while (pageToken && out.length < 3000);
+      const groups = Object.values(out.reduce((g, r) => { (g[r.md5] = g[r.md5] || []).push(r); return g; }, {})).filter((g) => g.length > 1)
+        .sort((a, b) => (b[0].sizeBytes || 0) * (b.length - 1) - (a[0].sizeBytes || 0) * (a.length - 1));
+      const wasted = groups.reduce((n, g) => n + (g[0].sizeBytes || 0) * (g.length - 1), 0);
+      if (!groups.length) { box.innerHTML = `<div class="notice">No duplicates among ${out.length} files${pageToken ? ' (the first 3000 read)' : ''}.</div>`; return; }
+      box.innerHTML = `<div class="lanes">${groups.length} sets of identical files among ${out.length}${pageToken ? ' (the first 3000 read)' : ''}; the extra copies take ${bytes(wasted)}.</div><div id="dgroups"></div>`;
+      const host = document.getElementById('dgroups');
+      const flat = [];
+      groups.slice(0, 40).forEach((g) => { g.forEach((r, i) => { r.snippet = i === 0 ? `${g.length} copies · ${bytes(r.sizeBytes)} each` : 'copy'; flat.push(r); }); });
+      const inner = document.createElement('div'); inner.className = 'list'; host.appendChild(inner);
+      paintRows(flat, '', inner);
+      enrich(flat, inner, searchSeq);
+    } catch (e) {
+      box.innerHTML = `<div class="notice bad"><b>Drive did not answer</b>, so this is not "no duplicates": ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  /* ---------- people: what was shared with me, by who shared it ---------- */
+  async function paintPeople() {
+    main.innerHTML = `<h2>Shared with me, by person</h2><div class="lanes" id="plane">Asking Drive…</div><div id="people"></div><div class="list" id="pfiles"></div>`;
+    const mine = ++searchSeq;
+    try {
+      const out = [];
+      let pageToken;
+      do {
+        const page = await gateway.drive.filesList({ q: "trashed = false and sharedWithMe = true", orderBy: 'sharedWithMeTime desc', fields: `files(${META},sharingUser(displayName,emailAddress),sharedWithMeTime),nextPageToken`, pageSize: 1000, pageToken, spaces: 'drive' });
+        for (const f of page.files || []) {
+          const r = rowFromDrive(f);
+          const u = f.sharingUser || {};
+          /* A person is their email: two people can share a display name, never an address. */
+          r.sharer = u.emailAddress || u.displayName || r.owner || 'someone';
+          r.sharerName = u.displayName || u.emailAddress || r.owner || 'someone';
+          r.sharedAt = f.sharedWithMeTime; out.push(r);
+        }
+        pageToken = page.nextPageToken;
+      } while (pageToken && out.length < 2000);
+      if (mine !== searchSeq) return;
+      const by = Object.entries(out.reduce((g, r) => { (g[r.sharer] = g[r.sharer] || []).push(r); return g; }, {})).sort((a, b) => b[1].length - a[1].length);
+      const nameCount = by.reduce((n, [, l]) => { n[l[0].sharerName] = (n[l[0].sharerName] || 0) + 1; return n; }, {});
+      const label = (who, l) => { const name = l[0].sharerName; return nameCount[name] > 1 ? `${name} (${who !== name ? who : 'no email given'})` : name; };
+      document.getElementById('plane').textContent = `${out.length} files from ${by.length} people${pageToken ? ' (the latest 2000)' : ''}`;
+      document.getElementById('people').innerHTML = '<div class="toolbar">' + by.map(([who, l]) => `<button class="chip" data-who="${escapeHtml(who)}" title="${escapeHtml(who)}">${escapeHtml(label(who, l))} <b>${l.length}</b></button>`).join('') + '</div>';
+      const show = (who) => {
+        const list = by.find(([w]) => w === who)[1];
+        list.forEach((r) => { r.snippet = r.sharedAt ? 'shared ' + ago(r.sharedAt) : ''; });
+        const box = document.getElementById('pfiles');
+        paintRows(list, '', box);
+        enrich(list, box, searchSeq);
+      };
+      document.querySelectorAll('[data-who]').forEach((b) => b.addEventListener('click', () => show(b.dataset.who)));
+      if (by.length) show(by[0][0]);
+    } catch (e) {
+      if (mine === searchSeq) document.getElementById('plane').innerHTML = `<span style="color:var(--bad)">Drive did not answer: ${escapeHtml(e.message)}</span>`;
+    }
+  }
+
+  /* ---------- search ---------- */
+  /* Below this, a meaning-only hit is shown folded away as a weaker match. Read off this
+     index's embeddings: a query about nothing in the files scores every file 0.53 to 0.58, and
+     a passage that is about the words scores 0.6 and up. A file that has the words scores 1. */
+  const WEAK_MEANING = 0.6;
+
+  /* A passage as the index stores it: its section's heading, then its words. A file with no
+     headings gets a heading made of its own first words, so the passage reads them twice; the
+     heading line is dropped when the words below begin with it. */
+  function passage(text) {
+    if (!text) return text;
+    const nl = text.indexOf('\n');
+    if (nl < 0) return text;
+    const head = text.slice(0, nl).trim();
+    const rest = text.slice(nl + 1);
+    return head && rest.trimStart().startsWith(head) ? rest : text;
+  }
+
+  function merge(meaning, words, live) {
+    const by = new Map();
+    const add = (list, lane) => list.forEach((r, i) => {
+      const id = uriOf(r);
+      if (!id || id === 'folder://undefined') return;
+      const m = by.get(id) || { uri: id, lanes: [], score: 0 };
+      m.lanes.push(lane);
+      if (lane === 'meaning' && r.score != null) m.meaningScore = Number(r.score);
+      m.score += (lane === 'live' ? 0.7 : 1) / (RRF + (Number(r.rank) || i + 1));
+      m.title = m.title || r.title;
+      m.snippet = m.snippet || passage(r.snippet) || (r.lines ? String(r.lines).slice(0, 400) : undefined);
+      m.indexedAt = m.indexedAt || r.indexedAt;
+      for (const k of ['store', 'fileId', 'path', 'ext', 'kind', 'mimeType', 'owner', 'mine', 'modifiedAt', 'sizeBytes', 'parentId', 'url', 'icon']) if (r[k] !== undefined && r[k] !== null && m[k] === undefined) m[k] = r[k];
+      if (!m.kind && m.ext) m.kind = kindFromExt(m.ext);
+      m.url = m.url || r.url;
+      by.set(id, m);
+    });
+    add(meaning, 'meaning'); add(words, 'words'); add(live, 'live');
+    const out = [...by.values()].sort((a, b) => b.score - a.score);
+    /* A file found only by meaning, and only faintly, is a neighbour rather than a match: the
+       index always returns its nearest passages, even when nothing is about the words. */
+    for (const m of out) m.weak = m.lanes.length === 1 && m.lanes[0] === 'meaning' && (m.meaningScore ?? 0) < WEAK_MEANING;
+    return out;
+  }
+
+  async function runSearch(q) {
+    const results = document.getElementById('results');
+    const status = document.getElementById('lanes');
+    if (!q) { results.innerHTML = ''; status.textContent = ''; lastQuery = ''; lastResults = null; const a = document.getElementById('answer'); if (a) a.innerHTML = ''; const c = document.getElementById('choice'); if (c) c.innerHTML = ''; return; }
+    const mine = ++searchSeq;
+    if (searchAbort) searchAbort.abort();
+    searchAbort = new AbortController();
+    const signal = searchAbort.signal;
+    status.textContent = 'Searching the index and Drive…';
+    const answerBox = document.getElementById('answer');
+    if (answerBox) answerBox.innerHTML = '';
+    const choiceBox = document.getElementById('choice');
+    if (choiceBox) choiceBox.innerHTML = '';
+    const forced = overrides.get(q);
+    if (forced === 'question') { runAnswer(q, mine); paintChoice(q, 'question', 'your choice'); }
+    else if (forced === 'search') paintChoice(q, 'search', 'your choice');
+    else classifyQuery(q).then((c) => {
+      if (mine !== searchSeq) return;
+      if (c.kind === 'question') { runAnswer(q, mine); paintChoice(q, 'question', c.by === 'rule' ? 'it reads as a question' : 'the model read it as a question'); }
+      else paintChoice(q, 'search', c.kind === 'find' ? 'it reads as a file name' : c.by === 'model' ? 'the model read it as a topic' : 'it reads as a topic');
+    });
+    const started = performance.now();
+    const settled = await Promise.allSettled([
+      view('FileSearch', { q }, signal),
+      view('FileSearchWords', { q }, signal),
+      view('FileSearchLive', { q }, signal),
+    ]);
+    if (mine !== searchSeq) return;
+    const [m, w, l] = settled.map((s) => (s.status === 'fulfilled' ? s.value.rows : null));
+    const failed = settled.map((s, i) => (s.status === 'rejected' ? ['the index (meaning)', 'the index (words)', 'the live search'][i] + ': ' + (s.reason && s.reason.message) : null)).filter(Boolean);
+    const unreachable = (settled[2].status === 'fulfilled' ? settled[2].value.warnings : []).filter((w) => /PRODUCER_ERROR/.test(w))
+      .map((w) => (/drive/i.test(w) && /AUTH/.test(w) ? 'Google Drive is not signed in, so Drive was not searched live' : w.replace(/^PRODUCER_ERROR:\s*/, '').slice(0, 160)));
+    const merged = merge(m || [], w || [], l || []);
+    lastQuery = q; lastResults = merged;
+    const ms = Math.round(performance.now() - started);
+    status.innerHTML = `${merged.length} file${merged.length === 1 ? '' : 's'} in ${ms} ms · about it ${m ? m.length : '—'} · has the words ${w ? w.length : '—'} · live ${l ? l.length : '—'}`;
+    let notes = '';
+    if (failed.length) notes += `<div class="notice bad"><b>Not every lane answered</b>, so this list may be missing files. ${failed.map(escapeHtml).join('; ')}</div>`;
+    if (unreachable.length) notes += `<div class="notice"><b>Partly searched:</b> ${[...new Set(unreachable)].map(escapeHtml).join('; ')}. Everything else answered.</div>`;
+    else if (merged.length === 0) notes += `<div class="notice"><b>No file matches “${escapeHtml(q)}”</b> in the index or in Drive's own search.</div>`;
+    else if (merged.every((r) => r.weak)) notes += `<div class="notice"><b>Nothing closely matches “${escapeHtml(q)}”.</b> No file has the words, and the nearest by meaning score under ${WEAK_MEANING}; they are folded away below, with their scores.</div>`;
+    else if (m && m.length === 0 && l && l.length > 0 && held.size === 0) notes += `<div class="notice">Nothing is indexed yet, so only Drive's word search answered. <a href="#" id="goindex">Index your recent files</a> to search them by meaning.</div>`;
+    resultView = { sort: 'relevance', kind: '', owner: '' };
+    results.innerHTML = notes + '<div id="tools"></div><div class="list" role="listbox" id="resultList"></div>';
+    paintResults(merged, q, mine);
+    const gi = document.getElementById('goindex');
+    if (gi) gi.addEventListener('click', (e) => { e.preventDefault(); show('index'); });
+  }
+
+  /* The merged hits under the toolbar's sort and filters; paths and extracts arrive after first paint. */
+  function paintResults(merged, q, mine) {
+    const tools = document.getElementById('tools');
+    const box = document.getElementById('resultList');
+    if (!tools || !box) return;
+    tools.innerHTML = merged.length ? toolbarHtml(merged) : '';
+    const viewed = applyView(merged);
+    const list = [...viewed.filter((r) => !r.weak), ...viewed.filter((r) => r.weak)];
+    paintRows(list, q, box);
+    const weakCount = list.filter((r) => r.weak).length;
+    if (weakCount) {
+      box.classList.add('hideweak');
+      const first = box.querySelector('.row.weakrow');
+      const t = document.createElement('button');
+      t.className = 'btn ghost weaktoggle';
+      t.textContent = `Show ${weakCount} weaker match${weakCount === 1 ? '' : 'es'} by meaning (score under ${WEAK_MEANING})`;
+      t.addEventListener('click', () => { const hid = box.classList.toggle('hideweak'); t.textContent = hid ? `Show ${weakCount} weaker match${weakCount === 1 ? '' : 'es'} by meaning (score under ${WEAK_MEANING})` : 'Hide the weaker matches'; });
+      box.insertBefore(t, first);
+    }
+    for (const [id, key] of [['tsort', 'sort'], ['tkind', 'kind'], ['towner', 'owner']]) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', () => { resultView[key] = el.value; paintResults(merged, q, mine); });
+    }
+    const save = document.getElementById('saveSearch');
+    if (save) save.addEventListener('click', () => { saveSearch(q); paintSaved(); save.textContent = 'Saved'; });
+    enrich(list, box, mine).then(() => {
+      if (mine !== searchSeq) return;
+      tools.innerHTML = toolbarHtml(merged);
+      paintResultsTools(merged, q, mine);
+      liveExtracts(list, box, q, mine);
+    });
+  }
+
+  /* Re-wire the toolbar once enrichment has found every hit's kind and owner. */
+  function paintResultsTools(merged, q, mine) {
+    for (const [id, key] of [['tsort', 'sort'], ['tkind', 'kind'], ['towner', 'owner']]) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', () => { resultView[key] = el.value; paintResults(merged, q, mine); });
+    }
+    const save = document.getElementById('saveSearch');
+    if (save) save.addEventListener('click', () => { saveSearch(q); paintSaved(); save.textContent = 'Saved'; });
+  }
+
+  function paintSaved() {
+    const host = document.getElementById('saved');
+    if (!host) return;
+    const list = savedSearches();
+    host.innerHTML = list.map((q) => `<button class="chip" data-q="${escapeHtml(q)}">${escapeHtml(q)}<span class="x" data-forget="${escapeHtml(q)}">×</span></button>`).join('');
+    host.querySelectorAll('button[data-q]').forEach((b) => b.addEventListener('click', (e) => {
+      if (e.target.dataset.forget) { forgetSearch(e.target.dataset.forget); paintSaved(); return; }
+      document.getElementById('q').value = b.dataset.q;
+      runSearch(b.dataset.q);
+    }));
+  }
+
+  function paintSearch() {
+    main.innerHTML = `
+      <div class="search"><input id="q" type="search" placeholder="Search or ask: “contracts with a non-compete”, “most recent agreement with Acme?”" autocomplete="off" value="${escapeHtml(lastQuery)}"></div>
+      <div class="hint">Ask a question and press <kbd>Enter</kbd> for an answer · <kbd>/</kbd> search · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>o</kbd> open in Drive</div>
+      <div class="saved" id="saved"></div>
+      <div class="choice meta" id="choice"></div>
+      <div id="answer"></div>
+      <div class="lanes" id="lanes"></div>
+      <div id="results"></div>`;
+    const input = document.getElementById('q');
+    let t = null;
+    input.addEventListener('input', () => { clearTimeout(t); if (!isQuestion(input.value.trim())) t = setTimeout(() => runSearch(input.value.trim()), 350); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(t); runSearch(input.value.trim()); } });
+    input.focus();
+    paintSaved();
+    if (lastResults) {
+      document.getElementById('results').innerHTML = '<div id="tools"></div><div class="list" role="listbox" id="resultList"></div>';
+      paintResults(lastResults, lastQuery, searchSeq);
+    }
+  }
+
+  /* ---------- recent, starred, folders ---------- */
+  async function paintList(title, name, args, emptyText) {
+    main.innerHTML = `<h2>${escapeHtml(title)}</h2><div class="lanes" id="lanes">Asking Drive…</div><div class="list" role="listbox" id="list"></div>`;
+    const mine = ++searchSeq;
+    try {
+      const { rows: list } = await view(name, args);
+      if (mine !== searchSeq) return;
+      document.getElementById('lanes').textContent = list.length ? `${list.length} file${list.length === 1 ? '' : 's'}` : '';
+      if (!list.length) { document.getElementById('list').innerHTML = `<div class="notice">${escapeHtml(emptyText)}</div>`; rows = []; return; }
+      paintRows(list, '', document.getElementById('list'));
+      enrich(list, document.getElementById('list'), mine);
+    } catch (e) {
+      if (mine !== searchSeq) return;
+      document.getElementById('lanes').textContent = '';
+      document.getElementById('list').innerHTML = `<div class="notice bad"><b>Drive did not answer</b>, so this is not an empty list: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  function paintFolders() {
+    main.innerHTML = `
+      <h2>Folders</h2>
+      <div class="search"><input id="fq" type="search" placeholder="A folder's name" autocomplete="off"></div>
+      <div class="hint">Drive matches the start of words in a name.</div>
+      <div class="list" role="listbox" id="list"></div>`;
+    const input = document.getElementById('fq');
+    const go = async () => {
+      const name = input.value.trim().toLowerCase();
+      const list = document.getElementById('list');
+      if (!name) { list.innerHTML = ''; return; }
+      const mine = ++searchSeq;
+      list.innerHTML = '<div class="lanes">Asking Drive…</div>';
+      try {
+        const { rows: found } = await view('DriveFolders', { name });
+        if (mine !== searchSeq) return;
+        if (!found.length) { list.innerHTML = `<div class="notice">No folder's name contains “${escapeHtml(name)}”.</div>`; rows = []; return; }
+        paintRows(found.map((f) => Object.assign({ kind: 'folder' }, f)), '', list);
+      } catch (e) {
+        if (mine === searchSeq) list.innerHTML = `<div class="notice bad"><b>Drive did not answer</b>: ${escapeHtml(e.message)}</div>`;
+      }
+    };
+    let t = null;
+    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(go, 350); });
+    input.focus();
+  }
+
+  async function paintFolder() {
+    const here = folderTrail[folderTrail.length - 1];
+    main.innerHTML = `
+      <div class="crumbs"><a data-crumb="-1">Folders</a>${folderTrail.map((f, i) => ` / <a data-crumb="${i}">${escapeHtml(f.title)}</a>`).join('')}</div>
+      <div class="search"><input id="inq" type="search" placeholder="Search inside ${escapeHtml(here.title)} and its subfolders" autocomplete="off"></div>
+      <div class="state"><button class="btn ghost" id="indexFolder">Index this folder</button><span class="meta" id="fsize"></span></div><div id="folderRun"></div>
+      <div class="lanes" id="lanes">Asking Drive…</div><div class="list" role="listbox" id="list"></div>`;
+    const inq = document.getElementById('inq');
+    inq.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter' || !inq.value.trim()) return;
+      const mine = ++searchSeq;
+      const box = document.getElementById('list');
+      document.getElementById('lanes').textContent = 'Searching this folder and the folders inside it…';
+      try {
+        const { rows: found, folders } = await searchUnder(here.fileId, inq.value.trim());
+        if (mine !== searchSeq) return;
+        lastQuery = inq.value.trim();
+        document.getElementById('lanes').textContent = `${found.length} file${found.length === 1 ? '' : 's'} in ${folders} folder${folders === 1 ? '' : 's'} contain “${inq.value.trim()}”`;
+        if (!found.length) { box.innerHTML = '<div class="notice">Nothing in this folder or below it contains those words.</div>'; rows = []; return; }
+        paintRows(found, lastQuery, box);
+        enrich(found, box, mine).then(() => liveExtracts(found, box, lastQuery, mine));
+      } catch (err) {
+        if (mine === searchSeq) box.innerHTML = `<div class="notice bad"><b>Drive did not answer</b>: ${escapeHtml(err.message)}</div>`;
+      }
+    });
+    main.querySelectorAll('[data-crumb]').forEach((a) => a.addEventListener('click', () => {
+      const i = Number(a.dataset.crumb);
+      if (i < 0) { folderTrail = []; show('folders'); } else { folderTrail = folderTrail.slice(0, i + 1); show('folder'); }
+    }));
+    document.getElementById('indexFolder').addEventListener('click', () => runIndexing(
+      document.getElementById('folderRun'), `Indexing ${here.title} and its subfolders`, () => folderFiles(here.fileId, 1, 500)));
+    const mine = ++searchSeq;
+    try {
+      const { rows: list } = await view('DriveFolder', { folderId: here.fileId });
+      if (mine !== searchSeq) return;
+      const files = list.filter((r) => r.kind !== 'folder');
+      const size = files.reduce((n, r) => n + (Number(r.sizeBytes) || 0), 0);
+      document.getElementById('fsize').textContent = `${files.length} file${files.length === 1 ? '' : 's'} and ${list.length - files.length} folder${list.length - files.length === 1 ? '' : 's'} directly inside` + (size ? `; the files here take ${bytes(size)}` : '') + '. Google Docs, Sheets and Slides take no storage.';
+      document.getElementById('lanes').textContent = `${list.length} item${list.length === 1 ? '' : 's'}`;
+      if (!list.length) { document.getElementById('list').innerHTML = '<div class="notice">This folder is empty.</div>'; rows = []; return; }
+      paintRows(list, '', document.getElementById('list'));
+    } catch (e) {
+      if (mine === searchSeq) document.getElementById('list').innerHTML = `<div class="notice bad"><b>Drive did not answer</b>, so this is not an empty folder: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+
+  /* ---------- indexing, run from this page ----------
+     The same rules as the realm's driveIndex: each file lands under drive://<id>, tagged 'drive',
+     with Drive's modifiedTime as its version, so indexing again replaces it and an unchanged file
+     is never exported. Run here, one file after another through the gateway, so every file's
+     outcome is on screen as it happens. */
+  const MIME = { doc: 'application/vnd.google-apps.document', sheet: 'application/vnd.google-apps.spreadsheet', slides: 'application/vnd.google-apps.presentation', folder: 'application/vnd.google-apps.folder' };
+  const TEXT_MIMES = ['text/plain', 'text/markdown', 'text/csv'];
+  /* Files the store converts itself (docling, else Tika): sent as they are, read as the store read them. */
+  const FILE_MIMES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/msword', 'application/rtf', 'application/vnd.oasis.opendocument.text'];
+  const READABLE_MIMES = [MIME.doc, MIME.sheet, MIME.slides, ...TEXT_MIMES, ...FILE_MIMES];
+  const MIME_CLAUSE = '(' + READABLE_MIMES.map((m) => `mimeType = '${m}'`).join(' or ') + ')';
+  const MAX_CHARS = 400000;
+  const MAX_ROWS = 2000;
+  const CONCURRENCY = 3;
+
+  /* The gateway decodes Drive's exported text as Latin-1, so UTF-8 arrives doubled ('Â·' for '·').
+     Repair it only when every character fits in a byte and the bytes are valid UTF-8; anything
+     else is left exactly as it came. */
+  function utf8(text) {
+    if (typeof text !== 'string' || !/[Â-ô][\u0080-¿]/.test(text)) return text;
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 255) return text;
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(text, (c) => c.charCodeAt(0))); } catch (_) { return text; }
+  }
+
+  function asText(body) {
+    if (typeof body === 'string') return utf8(body);
+    if (body && typeof body.text === 'string') return utf8(body.text);
+    throw new Error('Drive answered with ' + (body === null ? 'nothing' : typeof body) + ' where text was expected');
+  }
+
+  function capText(text, title) {
+    const clean = String(text).replace(/\r\n/g, '\n');
+    if (clean.length <= MAX_CHARS) return { markdown: clean, truncated: false };
+    return { markdown: clean.slice(0, MAX_CHARS) + `\n\n(The rest of '${title}', ${clean.length - MAX_CHARS} more characters, is not indexed; open the file for it.)`, truncated: true };
+  }
+
+  function tabMarkdown(tab, rows) {
+    const kept = rows.filter((r) => (r || []).some((v) => String(v ?? '').trim() !== ''));
+    if (!kept.length) return `## ${tab}\n\n(empty tab)`;
+    const shown = kept.slice(0, MAX_ROWS);
+    const width = Math.max(...shown.map((r) => r.length));
+    const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+    const line = (r) => '| ' + Array.from({ length: width }, (_, c) => cell((r || [])[c])).join(' | ') + ' |';
+    const out = [`## ${tab}`, '', line(shown[0]), '|' + ' --- |'.repeat(width), ...shown.slice(1).map(line)];
+    if (kept.length > shown.length) out.push('', `(${kept.length - shown.length} more rows of '${tab}' are not indexed; open the sheet for them)`);
+    return out.join('\n');
+  }
+
+  async function exportAs(fileId, formats) {
+    let last;
+    for (const mimeType of formats) {
+      try { return asText(await gateway.drive.filesExport({ fileId, mimeType })); } catch (e) { last = e; }
+    }
+    throw last;
+  }
+
+  /** A readable Drive file as Markdown, as the index stores it. */
+  async function fileText(f) {
+    const title = f.name || f.fileId;
+    if (f.mimeType === MIME.doc) return capText(await exportAs(f.fileId, ['text/markdown', 'text/plain']), title);
+    if (f.mimeType === MIME.slides) return capText(`# ${title}\n\n` + await exportAs(f.fileId, ['text/plain']), title);
+    if (f.mimeType === MIME.sheet) {
+      const meta = await gateway.sheets.spreadsheetsGet({ spreadsheetId: f.fileId, fields: 'sheets(properties(title,hidden))' });
+      const tabs = (meta.sheets || []).map((x) => x.properties || {}).filter((p) => p.title && !p.hidden).map((p) => p.title);
+      if (!tabs.length) return { markdown: `# ${title}\n\n(no visible tabs)`, truncated: false };
+      const batch = await gateway.sheets.spreadsheetsValuesBatchGet({ spreadsheetId: f.fileId, ranges: tabs.map((t) => `'${t.replace(/'/g, "''")}'`), valueRenderOption: 'FORMATTED_VALUE' });
+      const ranges = Array.isArray(batch) ? batch : (batch.valueRanges || []);
+      return capText([`# ${title}`, ...tabs.map((t, i) => tabMarkdown(t, (ranges[i] && ranges[i].values) || []))].join('\n\n'), title);
+    }
+    if (TEXT_MIMES.includes(f.mimeType)) return capText(asText(await gateway.drive.filesGet({ fileId: f.fileId, alt: 'media' })), title);
+    throw new Error('this kind of file is not read as text yet');
+  }
+
+  async function heldVersion(uri) {
+    const s = await gateway.ingest.status({ uri });
+    return s && s.exists ? (s.sourceModifiedAt || '') : null;
+  }
+
+  /** A Drive file's bytes, as the gateway hands back a file: {contentType, base64}. */
+  async function fileBytes(f) {
+    const reply = await gateway.drive.filesGet({ fileId: f.fileId, alt: 'media', supportsAllDrives: true });
+    const env = typeof reply === 'string' ? JSON.parse(reply) : reply;
+    if (!env || env.tooLarge) throw new Error(`the file is too large to read (${env && env.bytes} bytes)`);
+    if (!env.base64) throw new Error('Drive did not hand back the file');
+    return env;
+  }
+
+  /**
+   * Index one file unless the held version is Drive's. Returns {outcome: 'indexed'|'current', text}
+   * where text is what the store holds (the converted text for a PDF or Word file), or throws.
+   */
+  /* The extensions a file in the person's folders is read by: text as it is, the rest converted by the store. */
+  const LOCAL_READABLE = ['md', 'txt', 'csv', 'json', 'html', 'pdf', 'docx', 'doc', 'pptx', 'xlsx', 'rtf', 'odt'];
+
+  async function indexFile(f, force) {
+    const uri = f.uri || (f.fileId ? 'drive://' + f.fileId : 'folder://' + f.path);
+    if (!force && (await heldVersion(uri)) === f.modifiedTime) return { outcome: 'current' };
+    const store = f.store || (f.fileId ? 'drive' : 'folder');
+    const base = { uri, title: f.name || f.path || f.fileId, sourceKind: store, sourceModifiedAt: f.modifiedTime,
+      ownerEmail: f.ownedByMe === false ? f.ownerEmail : undefined, tags: ['file', store], returnText: true };
+    let res;
+    if (store === 'folder') {
+      if (!LOCAL_READABLE.includes(String(f.ext || '').toLowerCase())) throw new Error(`.${f.ext || '?'} files are not read as text`);
+      res = await gateway.ingest.document(Object.assign(base, { folderPath: f.path }));
+    } else if (FILE_MIMES.includes(f.mimeType)) {
+      const file = await fileBytes(f);
+      res = await gateway.ingest.document(Object.assign(base, { contentBase64: file.base64, contentType: file.contentType || f.mimeType }));
+    } else {
+      const { markdown } = await fileText(f);
+      res = await gateway.ingest.document(Object.assign(base, { content: markdown }));
+    }
+    if (res && res.status && !String(res.status).startsWith('ingested')) throw new Error('the store answered ' + res.status);
+    return { outcome: 'indexed', text: (res && res.text) || '' };
+  }
+
+  /* ---------- agreements: what a contract says, read once when it is indexed ---------- */
+  const CONTRACTISH = /\b(agreement|contract|deed|nda|non-?disclosure|confidentiality|engagement|offer letter|employment|consult|advis[eo]r|option grant|subscription|shareholders?|licen[cs]e|lease|loan|settlement|terms of|statement of work|sow|msa)\b/i;
+  let ourOrg = '';
+
+  function agreementPrompt(f, text) {
+    const us = ourOrg || 'the organisation that owns this Drive';
+    return `You read one document from a company's Google Drive and report what it says, as JSON only.
+The Drive belongs to ${us}; a "counterparty" is any party that is NOT that organisation.
+Answer with one JSON object and nothing else, with exactly these keys:
+{"isAgreement": true or false (a contract, deed or agreement, signed or draft),
+ "agreementType": one of "contractor", "employment", "advisor", "consulting", "nda", "option grant", "share subscription", "shareholders", "services", "licence", "lease", "loan", "partnership", "settlement", "other",
+ "parties": [every party as written],
+ "counterparty": [the parties that are not ${us}: each by its NAME only, without address, role or description, e.g. "Jane Doe", "Acme Corporation"],
+ "signatories": [the people who sign or are to sign],
+ "emails": [every email address given for a party or signatory],
+ "governingLaw": the governing law and jurisdiction as stated, or null,
+ "effectiveDate": "yyyy-mm-dd" or null,
+ "endDate": "yyyy-mm-dd" or null,
+ "executed": "signed" if every party has signed, "partly signed", "unsigned" if the signature blocks are empty, or "draft" if marked draft,
+ "hasNonCompete": true only for a non-compete or restraint of trade (non-solicitation alone is false),
+ "nonCompete": null, or {"binds": who it binds, "activity": what they may not do, "months": how many months it lasts AFTER the engagement ends as a number (null if unstated), "territories": [each country or region it covers, as written]},
+ "nonSolicit": what it restricts, or null,
+ "keyPoints": [3 to 6 short points: money, term, termination, IP, equity, obligations]}
+Use only what the document states; null for anything it does not state.
+Title: ${f.name}
+---
+${text.slice(0, 60000)}`;
+  }
+
+  function parseJson(reply) {
+    const t = typeof reply === 'string' ? reply : (reply && (reply.text || reply.content)) || '';
+    const m = t.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('the reading came back without JSON');
+    return JSON.parse(m[0]);
+  }
+
+  const joined = (v) => (Array.isArray(v) ? v.filter(Boolean).join(' | ') : (v || null)) || null;
+
+  /** Read [f]'s text as an agreement and record it; returns the record, or null when it is not one. */
+  async function readAgreement(f, text) {
+    if (!text || text.length < 200 || !(CONTRACTISH.test(f.name || '') || CONTRACTISH.test(text.slice(0, 4000)))) return null;
+    const a = parseJson(await gateway.ai.complete({ prompt: agreementPrompt(f, text) }));
+    const store = f.store || (f.fileId ? 'drive' : 'folder');
+    const nc = a.nonCompete && typeof a.nonCompete === 'object' && !Array.isArray(a.nonCompete) ? a.nonCompete : null;
+    const ncText = nc ? [nc.binds && `binds ${nc.binds}`, nc.activity, nc.months != null && `${nc.months} months after the engagement`, Array.isArray(nc.territories) && nc.territories.length && `in ${nc.territories.join(', ')}`].filter(Boolean).join('; ')
+      : (typeof a.nonCompete === 'string' ? a.nonCompete : null);
+    const data = {
+      uri: f.uri || (f.fileId ? 'drive://' + f.fileId : 'folder://' + f.path), store, path: f.path || (f.fileId ? 'drive/' + f.name : undefined),
+      fileId: f.fileId || null, title: f.name,
+      url: f.fileId ? 'https://drive.google.com/open?id=' + f.fileId : (f.url || null),
+      isAgreement: a.isAgreement === true, agreementType: a.agreementType || null,
+      parties: joined(a.parties), counterparty: joined(a.counterparty), signatories: joined(a.signatories), emails: joined(a.emails),
+      governingLaw: a.governingLaw || null, effectiveDate: a.effectiveDate || null, endDate: a.endDate || null,
+      executed: a.executed || null, hasNonCompete: a.hasNonCompete === true, nonCompete: ncText || null,
+      restraintMonths: nc && Number.isFinite(Number(nc.months)) && nc.months !== null ? Number(nc.months) : null,
+      restraintTerritories: nc && Array.isArray(nc.territories) && nc.territories.length ? nc.territories.map(String) : null,
+      restraintActivity: nc && nc.activity ? String(nc.activity) : null,
+      restraintBinds: nc && nc.binds ? String(nc.binds) : null,
+      nonSolicit: a.nonSolicit || null, keyPoints: joined(a.keyPoints), version: f.modifiedTime, readAt: new Date().toISOString(),
+    };
+    for (const k of Object.keys(data)) {
+      if (data[k] === null || data[k] === undefined) delete data[k];
+      /* a property holds text, a number, a flag or a list of those: anything else the model nests is kept as text */
+      else if (typeof data[k] === 'object' && !Array.isArray(data[k])) data[k] = JSON.stringify(data[k]);
+    }
+    await gateway.repository.createEntry({ type: 'FileAgreement', data });
+    return data;
+  }
+
+  const LIST_FIELDS = 'files(id,name,mimeType,modifiedTime,ownedByMe,owners(emailAddress)),nextPageToken';
+  async function listFiles(q, max, orderBy) {
+    const out = [];
+    let pageToken;
+    do {
+      const page = await gateway.drive.filesList({ q, fields: LIST_FIELDS, orderBy: orderBy || 'modifiedTime desc', pageSize: Math.min(1000, max - out.length), pageToken, spaces: 'drive', includeItemsFromAllDrives: true, supportsAllDrives: true });
+      for (const x of page.files || []) out.push({ store: 'drive', uri: 'drive://' + x.id, fileId: x.id, name: x.name, mimeType: x.mimeType, modifiedTime: x.modifiedTime, ownedByMe: x.ownedByMe, ownerEmail: x.owners && x.owners[0] && x.owners[0].emailAddress });
+      pageToken = page.nextPageToken;
+    } while (pageToken && out.length < max);
+    return out.slice(0, max);
+  }
+
+  function workingSet(days) {
+    const since = new Date(Date.now() - days * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    return `trashed = false and ${MIME_CLAUSE} and (modifiedTime > '${since}' or viewedByMeTime > '${since}' or starred = true)`;
+  }
+
+  async function folderFiles(folderId, depth, max) {
+    const found = [];
+    let level = [folderId];
+    for (let d = 0; d <= depth && level.length && found.length < max; d++) {
+      const next = [];
+      for (const parent of level) {
+        const q = `trashed = false and '${parent.replace(/'/g, "\\'")}' in parents and (${MIME_CLAUSE.slice(1, -1)} or mimeType = '${MIME.folder}')`;
+        for (const f of await listFiles(q, max - found.length, 'folder,modifiedTime desc')) {
+          if (f.mimeType === MIME.folder) next.push(f.fileId); else found.push(f);
+        }
+        if (found.length >= max) break;
+      }
+      level = next;
+    }
+    return found;
+  }
+
+  /* One indexing run. Its state lives here, not in the page that started it: the run carries on
+     when the person moves to another page, the strip under the menu shows it on every page, and
+     the Index page (or the folder page that started it) paints the full panel again on return. */
+  let activeRun = null;
+  let lastRun = null;
+  const RUN_LOG_KEPT = 300;
+
+  function runPanelHtml(run) {
+    return `<div class="progress${run.finished && !run.stop ? ' done' : ''}" id="prog" data-run="${run.id}">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>${escapeHtml(run.label)}</b>${run.finished ? '' : '<button class="btn ghost" id="stopRun">Stop</button>'}</div>
+        <div class="track"><div class="fill" id="pfill"></div></div>
+        <div class="now" id="pnow"></div>
+        <div class="counts" id="pcounts"></div>
+        <div class="log" id="plog"></div></div>`;
+  }
+
+  /* Paints the run's panel into a page's host, with the log so far. */
+  function mountRun(host, run) {
+    if (!host || !run) return;
+    host.innerHTML = runPanelHtml(run);
+    const stop = document.getElementById('stopRun');
+    if (stop) stop.addEventListener('click', () => { run.stop = true; stop.textContent = 'Stopping…'; stop.disabled = true; });
+    const box = document.getElementById('plog');
+    box.innerHTML = run.log.map((l) => `<div class="${l.cls}">${escapeHtml(l.text)}</div>`).join('');
+    paintRun(run);
+  }
+
+  function paintRun(run) {
+    const c = run.c;
+    const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
+    const secs = ((run.ended || performance.now()) - run.t0) / 1000;
+    const rate = c.done ? secs / c.done : 0;
+    const left = c.total - c.done;
+    const eta = !run.finished && rate && left ? `about ${Math.max(1, Math.ceil((rate * left) / 60))} min left` : '';
+    const bar = document.getElementById('runbar');
+    if (bar) {
+      bar.hidden = false;
+      bar.classList.toggle('done', !!run.finished);
+      bar.innerHTML = `<div class="rtitle">${run.finished ? (run.stop ? 'Indexing stopped' : 'Indexing done') : 'Indexing…'}</div>
+        <div class="track"><div class="fill" style="width:${pct}%"></div></div>
+        <div class="rmeta">${c.done} of ${c.total || '…'}${eta ? ' · ' + eta : ''}${c.failed ? ` · <span style="color:var(--bad)">${c.failed} failed</span>` : ''}</div>`;
+    }
+    const el = document.getElementById('prog');
+    if (!el || el.dataset.run !== String(run.id)) return;
+    el.classList.toggle('done', !!run.finished && !run.stop);
+    document.getElementById('pfill').style.width = pct + '%';
+    document.getElementById('pcounts').innerHTML = `<span><b>${c.done}</b> of ${c.total}</span><span><b>${c.indexed}</b> indexed</span><span><b>${c.current}</b> already current</span>${c.agreements ? `<span><b>${c.agreements}</b> agreements read</span>` : ''}${c.failed ? `<span style="color:var(--bad)"><b>${c.failed}</b> failed</span>` : ''}<span>${Math.round(secs)} s${eta ? ' · ' + eta : ''}</span>`;
+    document.getElementById('pnow').textContent = run.now;
+    if (run.finished) { const s = document.getElementById('stopRun'); if (s) s.remove(); }
+  }
+
+  async function runIndexing(host, label, listing) {
+    if (activeRun) { activeRun.stop = true; }
+    const run = { id: Date.now(), label, page: current, stop: false, finished: false, t0: performance.now(), now: 'Listing the files to look at…', log: [],
+      c: { total: 0, done: 0, indexed: 0, current: 0, failed: 0, agreements: 0 } };
+    activeRun = run; lastRun = run;
+    const c = run.c;
+    mountRun(host, run);
+    const paint = (now) => { if (now !== undefined) run.now = now; paintRun(run); };
+    const log = (cls, text) => {
+      run.log.unshift({ cls, text });
+      if (run.log.length > RUN_LOG_KEPT) run.log.length = RUN_LOG_KEPT;
+      const box = document.getElementById('plog');
+      const el = document.getElementById('prog');
+      if (!box || !el || el.dataset.run !== String(run.id)) return;
+      const d = document.createElement('div'); d.className = cls; d.textContent = text;
+      box.prepend(d);
+    };
+    let files;
+    try { files = await listing(); } catch (e) {
+      run.finished = true; run.ended = performance.now();
+      paint('The files were not listed: ' + e.message);
+      activeRun = null; return;
+    }
+    c.total = files.length;
+    paint(files.length ? `${files.length} files to check` : 'No readable files here.');
+    let next = 0;
+    const worker = async () => {
+      while (!run.stop && next < files.length) {
+        const f = files[next++];
+        paint('Reading ' + (f.name || f.fileId));
+        const started = performance.now();
+        try {
+          const res = await indexFile(f, false);
+          if (res.outcome === 'indexed') {
+            c.indexed++;
+            log('ok', `indexed  ${f.name}  (${((performance.now() - started) / 1000).toFixed(1)} s)`);
+            try {
+              const a = await readAgreement(f, res.text);
+              if (a && a.isAgreement) { c.agreements++; log('ok', `  agreement: ${a.agreementType || 'agreement'} with ${a.counterparty || 'unknown party'}, ${a.executed || 'status unknown'}${a.hasNonCompete ? ', non-compete' : ''}`); }
+            } catch (e) { log('bad', `  could not read it as an agreement: ${e.message}`); }
+          }
+          else { c.current++; log('skip', `current  ${f.name}`); }
+        } catch (e) {
+          c.failed++; log('bad', `failed   ${f.name}: ${e.message}`);
+        }
+        c.done++;
+        paint();
+      }
+    };
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    run.finished = true; run.ended = performance.now();
+    paint(run.stop ? `Stopped after ${c.done} of ${c.total}.` : `Done: ${c.indexed} indexed, ${c.current} already current${c.failed ? ', ' + c.failed + ' failed' : ''}.`);
+    if (activeRun === run) activeRun = null;
+    await loadHeld();
+    if (current === 'index') paintIndexList();
+  }
+
+
+  /* ---------- the person's own folders ---------- */
+  async function paintLocalFolder() {
+    const parts = localPrefix.split('/');
+    main.innerHTML = `
+      <div class="crumbs"><a data-lp="">Your folders</a>${parts.map((p, i) => ` / <a data-lp="${escapeHtml(parts.slice(0, i + 1).join('/'))}">${escapeHtml(p)}</a>`).join('')}</div>
+      <div class="state"><button class="btn ghost" id="indexLocal">Index this folder</button><span class="meta" id="lsize"></span></div><div id="localRun"></div>
+      <div class="lanes" id="lanes">Reading the folder…</div><div class="list" role="listbox" id="list"></div>`;
+    main.querySelectorAll('[data-lp]').forEach((a) => a.addEventListener('click', () => { if (!a.dataset.lp) { show('index'); } else { localPrefix = a.dataset.lp; show('localfolder'); } }));
+    const mine = ++searchSeq;
+    let files = [];
+    try {
+      files = (await view('FilesUnder', { prefix: localPrefix })).rows;
+    } catch (e) {
+      if (mine === searchSeq) document.getElementById('list').innerHTML = `<div class="notice bad"><b>The folder was not read</b>: ${escapeHtml(e.message)}</div>`;
+      return;
+    }
+    if (mine !== searchSeq) return;
+    const size = files.reduce((n, r) => n + (Number(r.sizeBytes) || 0), 0);
+    document.getElementById('lanes').textContent = `${files.length} file${files.length === 1 ? '' : 's'} in this folder and below, ${bytes(size)}`;
+    const list = files.map((r) => ({ ...r, store: 'folder', kind: kindFromExt(r.ext) }));
+    if (!list.length) { document.getElementById('list').innerHTML = '<div class="notice">This folder holds no files.</div>'; rows = []; }
+    else paintRows(list, '', document.getElementById('list'));
+    document.getElementById('indexLocal').addEventListener('click', () => runIndexing(document.getElementById('localRun'), `Indexing ${localPrefix}`,
+      async () => files.filter((r) => LOCAL_READABLE.includes(String(r.ext || '').toLowerCase()))
+        .map((r) => ({ store: 'folder', uri: r.uri, path: r.path, name: r.title, ext: r.ext, modifiedTime: r.modifiedAt, url: r.url }))));
+  }
+
+  async function paintLocalFolderList(host) {
+    try {
+      const { rows: fs } = await view('LocalFolders');
+      const top = fs.filter((d) => Number(d.depth) <= 1);
+      if (!top.length) { host.innerHTML = '<div class="notice">No folders of yours are named to this world yet.</div>'; return; }
+      host.innerHTML = top.map((d) => `<button class="chip" data-lp="${escapeHtml(d.path)}">${escapeHtml(d.path)} <b>${escapeHtml(d.files)}</b></button>`).join(' ');
+      host.querySelectorAll('[data-lp]').forEach((b) => b.addEventListener('click', () => { localPrefix = b.dataset.lp; show('localfolder'); }));
+    } catch (e) {
+      host.innerHTML = `<div class="notice bad">Your folders were not read: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  /* ---------- the index ---------- */
+  function paintIndex() {
+    main.innerHTML = `
+      <h2>Index</h2>
+      <div id="runHost"></div>
+      <div class="stats" id="coverage"></div>
+      <p class="meta" style="font-size:13px">Indexed files are searched by meaning, with the passage that matched. Everything else in Drive is still found by Drive's own word search. Sync indexes the Docs, Sheets, Slides and text files you opened, changed or starred in the last 30 days; open a folder to index all of it.</p>
+      <h2 style="margin-top:4px">Google Drive</h2>
+      <div class="state"><button class="btn" id="sync">Sync recent Drive files</button></div><div id="syncRun"></div>
+      <h2 style="margin-top:14px">Your folders</h2>
+      <p class="meta" style="font-size:13px">Open a folder to index it. Text files are also searched live by their words; PDF and Word files are read only once indexed.</p>
+      <div class="toolbar" id="localFolders">Reading your folders…</div>
+      <h2 style="margin-top:14px">Indexed</h2>
+      <div class="stats" id="stats"></div>
+      <div class="list" role="listbox" id="list"></div>`;
+    if (lastRun) mountRun(document.getElementById('runHost'), lastRun);
+    document.getElementById('sync').addEventListener('click', () => runIndexing(
+      document.getElementById('runHost'), 'Indexing what you opened, changed or starred in the last 30 days', () => listFiles(workingSet(30), 500)));
+    paintIndexList();
+    paintCoverage(document.getElementById('coverage'));
+    paintLocalFolderList(document.getElementById('localFolders'));
+  }
+
+  /* How much of what the person actually uses is indexed: the files Sync would look at, against
+     what the index holds at their current version. "Not indexed" on a search row is the same
+     check, one file at a time. */
+  async function paintCoverage(box) {
+    if (!box) return;
+    const inStore = (p) => [...held.keys()].filter((u) => u.startsWith(p)).length;
+    const base = `<div class="stat"><b>${inStore('drive://')}</b><span>Drive files indexed</span></div>
+      <div class="stat"><b>${inStore('folder://')}</b><span>files from your folders indexed</span></div>`;
+    box.innerHTML = base + '<div class="stat"><b>…</b><span>of your recent Drive files</span></div>';
+    try {
+      const recent = await listFiles(workingSet(30), 500);
+      if (!document.body.contains(box)) return;
+      const current = recent.filter((f) => { const h = held.get(f.uri); return h && (!h.sourceModifiedAt || h.sourceModifiedAt === f.modifiedTime); }).length;
+      box.innerHTML = base + `<div class="stat"><b>${current} of ${recent.length}${recent.length >= 500 ? '+' : ''}</b><span>Drive files you used in the last 30 days are indexed${current < recent.length && !activeRun ? ' · Sync reads the rest' : ''}</span></div>`;
+    } catch (e) {
+      if (document.body.contains(box)) box.innerHTML = base + `<div class="stat"><b>?</b><span>Drive did not list your recent files: ${escapeHtml(e.message)}</span></div>`;
+    }
+  }
+
+  function paintIndexList() {
+    const list = document.getElementById('list');
+    const stats = document.getElementById('stats');
+    if (!list) return;
+    if (!heldLoaded) { list.innerHTML = '<div class="notice bad"><b>The index listing did not load</b>, so this is not an empty index.</div>'; return; }
+    const docs = [...held.values()].sort((a, b) => String(b.ingestedAt).localeCompare(String(a.ingestedAt)));
+    const chunks = docs.reduce((n, d) => n + (d.chunks || 0), 0);
+    const missing = docs.reduce((n, d) => n + (d.chunksWithoutEmbeddings || 0), 0);
+    stats.innerHTML = `<div class="stat"><b>${docs.length}</b><span>files indexed</span></div>
+      <div class="stat"><b>${embabel.format.number(chunks)}</b><span>passages searchable</span></div>
+      ${missing ? `<div class="stat"><b style="color:var(--warn)">${missing}</b><span>passages not yet embedded</span></div>` : ''}`;
+    if (!docs.length) { list.innerHTML = '<div class="notice">Nothing is indexed yet. Sync your recent files, or index a folder.</div>'; rows = []; return; }
+    paintRows(docs.map((d) => {
+      const drive = d.uri.startsWith('drive://');
+      return { uri: d.uri, store: drive ? 'drive' : 'folder', fileId: drive ? d.uri.slice(8) : undefined, path: drive ? undefined : d.uri.replace(/^folder:\/\//, ''),
+        title: d.title, indexedAt: d.ingestedAt, modifiedAt: d.sourceModifiedAt, url: drive ? 'https://drive.google.com/open?id=' + d.uri.slice(8) : undefined,
+        snippet: `${d.chunks || 0} passages` };
+    }), '', list);
+  }
+
+  /* ---------- preview ---------- */
+  let previewSeq = 0;
+  async function openPreview(r) {
+    const mine = ++previewSeq;
+    if (r.store === 'folder' || (!r.fileId && r.path)) return openLocalPreview(r, mine);
+    const url = r.url || 'https://drive.google.com/open?id=' + r.fileId;
+    preview.innerHTML = `
+      <h1 class="ptitle">${escapeHtml(r.title || r.fileId)}</h1>
+      <div class="meta" id="pmeta">${escapeHtml([r.kind ? KIND_LABEL[r.kind] || r.kind : '', r.owner ? 'owned by ' + r.owner : '', r.modifiedAt ? 'changed ' + ago(r.modifiedAt) : ''].filter(Boolean).join(' · '))}</div>
+      <div class="state"><a class="btn ghost" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open in Drive</a><span id="pstate" class="meta">Checking the index…</span></div>
+      <div id="pclauses"></div>
+      <div class="doc" id="pdoc"><span class="meta">Reading the file…</span></div>`;
+    let f;
+    try {
+      const m = await gateway.drive.filesGet({ fileId: r.fileId, fields: 'id,name,mimeType,modifiedTime,ownedByMe,owners(emailAddress,displayName)', supportsAllDrives: true });
+      f = { store: 'drive', uri: 'drive://' + m.id, fileId: m.id, name: m.name, mimeType: m.mimeType, modifiedTime: m.modifiedTime, ownedByMe: m.ownedByMe, ownerEmail: m.owners && m.owners[0] && m.owners[0].emailAddress };
+    } catch (e) {
+      if (mine !== previewSeq) return;
+      document.getElementById('pstate').innerHTML = `<span style="color:var(--bad)">Drive did not answer for this file: ${escapeHtml(e.message)}</span>`;
+      document.getElementById('pdoc').innerHTML = '';
+      return;
+    }
+    if (mine !== previewSeq) return;
+    const readable = READABLE_MIMES.includes(f.mimeType);
+    const [held, txt] = await Promise.allSettled([
+      readable ? heldVersion(f.uri) : Promise.resolve(undefined),
+      !readable ? Promise.reject(new Error('This kind of file is not read as text, so it is found by name and by Drive’s search but not by meaning. Open it in Drive.'))
+        : FILE_MIMES.includes(f.mimeType) ? Promise.reject(new Error('A PDF or Office file is read by the document store when it is indexed; index it to search it by meaning, or open it in Drive.'))
+        : fileText(f),
+    ]);
+    if (mine !== previewSeq) return;
+    paintState(f, readable, held);
+    if (held.status === 'fulfilled' && held.value) paintClauses(f, mine);
+    const pdoc = document.getElementById('pdoc');
+    if (txt.status === 'fulfilled') {
+      const shown = txt.value.markdown.slice(0, 60000);
+      pdoc.innerHTML = DOMPurify.sanitize(marked.parse(shown)) + (txt.value.markdown.length > 60000 || txt.value.truncated ? `<p class="meta">The file is longer than this preview; <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">open it in Drive</a> for the rest.</p>` : '');
+      pdoc.querySelectorAll('a').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+    } else {
+      pdoc.innerHTML = `<div class="notice">${escapeHtml(txt.reason && txt.reason.message)}</div>`;
+    }
+  }
+
+  /* A file in the person's own folders: its place, its index state, its clauses once indexed. The
+     page cannot open a local file itself, so the path is the link's text. */
+  async function openLocalPreview(r, mine) {
+    const ext = String(r.ext || (r.path || '').split('.').pop() || '').toLowerCase();
+    const f = { store: 'folder', uri: uriOf(r), path: r.path, name: r.title || (r.path || '').split('/').pop(), ext, modifiedTime: r.modifiedAt, url: r.url };
+    preview.innerHTML = `
+      <h1 class="ptitle">${escapeHtml(f.name)}</h1>
+      <div class="meta">${escapeHtml(['In your folders', r.modifiedAt ? 'changed ' + ago(r.modifiedAt) : '', r.sizeBytes ? bytes(r.sizeBytes) : ''].filter(Boolean).join(' · '))}</div>
+      ${localPathHtml(r.path)}
+      <div class="meta" style="margin-top:4px;font-family:ui-monospace,Menlo,monospace">${escapeHtml(r.path || '')}</div>
+      <div class="state"><span id="pstate" class="meta">Checking the index…</span></div>
+      <div id="pclauses"></div>
+      <div class="toolbar" style="margin-top:6px"><button class="btn ghost" id="copyPath">Copy the file's location</button><span class="meta" id="copied"></span></div>
+      <div class="doc" id="pdoc">${r.snippet ? `<p class="meta">Matching passage:</p><blockquote>${highlight(passage(r.snippet), lastQuery)}</blockquote>` : ''}</div>`;
+    /* A web page cannot open a file on this computer (browsers refuse file:// links from a site),
+       so the file is read here from the index, and its location copied for Finder or an editor. */
+    const where = r.url && r.url.startsWith('file://') ? decodeURIComponent(r.url.replace(/^file:\/\//, '')) : (r.path || '');
+    document.getElementById('copyPath').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(where); document.getElementById('copied').textContent = 'Copied: ' + where; }
+      catch (_) { document.getElementById('copied').textContent = where; }
+    });
+    preview.querySelectorAll('a[data-local]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); localPrefix = a.dataset.local; show('localfolder'); }));
+    const readable = LOCAL_READABLE.includes(ext);
+    let held;
+    try { held = { status: 'fulfilled', value: readable ? await heldVersion(f.uri) : undefined }; } catch (e) { held = { status: 'rejected', reason: e }; }
+    if (mine !== previewSeq) return;
+    paintState(f, readable, held);
+    if (held.status === 'fulfilled' && held.value) { paintClauses(f, mine); paintIndexedText(f.uri, mine, !!r.snippet); }
+    else if (readable) {
+      const pdoc = document.getElementById('pdoc');
+      if (pdoc) pdoc.insertAdjacentHTML('beforeend', '<p class="meta">Index it to read it here.</p>');
+    }
+  }
+
+  /* The whole text of an indexed file, section by section, from the index's own reading of it. */
+  const MAX_PREVIEW_SECTIONS = 80;
+  async function paintIndexedText(uri, mine, afterPassage) {
+    const pdoc = document.getElementById('pdoc');
+    if (!pdoc) return;
+    const box = document.createElement('div');
+    box.innerHTML = '<p class="meta">Reading it…</p>';
+    pdoc.appendChild(box);
+    try {
+      const outline = await getJson('/api/v1/documents/outline?uri=' + encodeURIComponent(uri));
+      const secs = (outline.sections || []).filter((x) => x.hasText).slice(0, MAX_PREVIEW_SECTIONS);
+      const parts = await Promise.all(secs.map((x) => getJson(`/api/v1/documents/sections?uri=${encodeURIComponent(uri)}&ordinal=${x.ordinal}`)));
+      if (mine !== previewSeq) return;
+      const md = parts.map((p, i) => {
+        const sec = secs[i];
+        const text = p.text || '';
+        const heading = sec.title && !text.startsWith(sec.title) ? '#'.repeat(Math.min(6, (sec.depth || 1) + 1)) + ' ' + sec.title + '\n\n' : '';
+        return heading + text;
+      }).join('\n\n');
+      box.innerHTML = (afterPassage ? '<p class="meta" style="margin-top:14px">The file:</p>' : '') + DOMPurify.sanitize(marked.parse(md || '*The index holds no text for this file.*'))
+        + ((outline.sections || []).filter((x) => x.hasText).length > MAX_PREVIEW_SECTIONS ? `<p class="meta">The first ${MAX_PREVIEW_SECTIONS} sections are shown.</p>` : '');
+    } catch (e) {
+      if (mine === previewSeq) box.innerHTML = `<p class="meta">The text did not load: ${escapeHtml(e.message)}</p>`;
+    }
+  }
+
+  /* The clauses realm-legal reads from an indexed contract: each verbatim, typed by its CUAD
+     category, with its section. Read once per version of the document and kept in the graph. */
+  async function paintClauses(f, mine) {
+    const box = document.getElementById('pclauses');
+    if (!box) return;
+    box.innerHTML = '<div class="meta" style="margin:6px 0">Reading its clauses…</div>';
+    try {
+      const { rows: cl } = await view('FileClauses', { uri: f.uri, title: f.name || '' });
+      if (mine !== previewSeq) return;
+      if (!cl.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `<details open class="clauses"><summary><b>${cl.length} clause${cl.length === 1 ? '' : 's'}</b> <span class="meta">read from the text, verbatim</span></summary>` +
+        cl.map((c) => `<div class="clause"><div class="ccat">${escapeHtml(c.category)}${c.section ? ' · §' + escapeHtml(c.section) : ''}${c.answer ? ` · <b>${escapeHtml(c.answer)}</b>` : ''}</div><div class="ctext">${escapeHtml(c.text)}</div></div>`).join('') + '</details>';
+    } catch (e) {
+      if (mine === previewSeq) box.innerHTML = `<div class="meta">Clauses not read: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  function paintState(f, readable, held) {
+    const el = document.getElementById('pstate');
+    if (!el) return;
+    if (!readable) { el.innerHTML = '<span class="tag never">not read as text</span>'; return; }
+    if (held.status === 'rejected') { el.innerHTML = `<span style="color:var(--bad)">Could not check the index: ${escapeHtml(held.reason && held.reason.message)}</span>`; return; }
+    const v = held.value;
+    const current = v !== null && (!f.modifiedTime || v === f.modifiedTime);
+    const label = v === null ? '<span class="tag never">not indexed</span>'
+      : current ? '<span class="tag">indexed, current</span>'
+      : `<span class="tag stale">changed since indexed</span>`;
+    el.innerHTML = label + (!current ? ' <button class="btn" id="indexOne">Index now</button>' : '');
+    const b = document.getElementById('indexOne');
+    if (b) b.addEventListener('click', async () => {
+      b.disabled = true; b.textContent = 'Indexing…';
+      const t0 = performance.now();
+      try {
+        const res = await indexFile(f, true);
+        let agreement = null;
+        try { agreement = await readAgreement(f, res.text); } catch (_) { /* the file is indexed either way */ }
+        await loadHeld();
+        el.innerHTML = `<span class="tag">indexed, current</span> <span class="meta">${((performance.now() - t0) / 1000).toFixed(1)} s${agreement && agreement.isAgreement ? ' · read as an agreement' : ''}</span>`;
+        paintClauses(f, previewSeq);
+      } catch (e) {
+        el.innerHTML = `<span style="color:var(--bad)">Not indexed: ${escapeHtml(e.message)}</span>`;
+      }
+    });
+  }
+
+  /* ---------- agreements ---------- */
+  async function paintAgreements() {
+    main.innerHTML = `
+      <h2>Agreements</h2>
+      <p class="meta" style="font-size:13px">Read from each contract's own text when it is indexed: who it is with, what kind, the governing law, the date, whether it is signed, and any non-compete. Index a folder of contracts to fill this.</p>
+      <div class="stats" id="astats"></div>
+      <h2 style="margin-top:6px">Who we have signed with</h2><div id="acounter" class="list"></div>
+      <h2 style="margin-top:18px">Non-competes</h2><div id="anc" class="list"></div>
+      <h2 style="margin-top:18px">All agreements</h2><div id="aall" class="list"></div>`;
+    const mine = ++searchSeq;
+    const [all, nc, by] = await Promise.allSettled([view('Agreements'), view('NonCompetes'), view('ExecutedAgreementsByCounterparty')]);
+    if (mine !== searchSeq) return;
+    const fail = (r) => `<div class="notice bad"><b>This did not load</b>, so it is not an empty list: ${escapeHtml(r.reason && r.reason.message)}</div>`;
+    const rowsOf = (r) => (r.status === 'fulfilled' ? r.value.rows : null);
+    const A = rowsOf(all), N = rowsOf(nc), B = rowsOf(by);
+    if (A) document.getElementById('astats').innerHTML = `<div class="stat"><b>${A.length}</b><span>agreements read</span></div>
+      <div class="stat"><b>${A.filter((a) => a.executed === 'signed').length}</b><span>signed</span></div>
+      <div class="stat"><b>${N ? N.length : '—'}</b><span>with a non-compete</span></div>
+      <div class="stat"><b>${B ? B.length : '—'}</b><span>counterparties</span></div>`;
+    document.getElementById('acounter').innerHTML = !B ? fail(by) : !B.length ? '<div class="notice">No agreements read yet.</div>'
+      : B.map((r) => `<div class="row" style="cursor:default"><span class="ico"></span><div><div class="title">${escapeHtml(r.counterparty)}</div><div class="meta">${escapeHtml(r.signed)} signed of ${escapeHtml(r.total)}${r.latest ? ' · latest ' + escapeHtml(r.latest) : ''}</div></div><div></div></div>`).join('');
+    document.getElementById('anc').innerHTML = !N ? fail(nc) : !N.length ? '<div class="notice">No agreement read so far has a non-compete.</div>'
+      : N.map((r) => `<div class="row" style="cursor:default"><span class="ico"></span><div><div class="title"><a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.title)}</a></div><div class="meta">${escapeHtml(r.counterparty || '')} · ${escapeHtml(r.executed || '')}</div><div class="snippet">${escapeHtml(r.nonCompete || '')}${r.nonSolicit ? '<br>Non-solicitation: ' + escapeHtml(r.nonSolicit) : ''}</div></div><div></div></div>`).join('');
+    if (!A) { document.getElementById('aall').innerHTML = fail(all); return; }
+    if (!A.length) { document.getElementById('aall').innerHTML = '<div class="notice">No agreements read yet. Index a folder of contracts, or sync.</div>'; rows = []; return; }
+    paintRows(A.map((r) => ({ uri: r.uri, store: r.store, path: r.path, fileId: r.fileId, title: r.title, url: r.url, snippet: [r.kind, r.counterparty, r.governingLaw, r.effectiveDate, r.executed, r.hasNonCompete ? 'non-compete' : ''].filter(Boolean).join(' · ') })), '', document.getElementById('aall'));
+  }
+
+  /* ---------- navigation ---------- */
+  function show(name) {
+    current = name;
+    document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.view === name || (name === 'folder' && b.dataset.view === 'folders') ? 'page' : 'false'));
+    if (searchAbort && name !== 'search') { searchAbort.abort(); searchAbort = null; }
+    if (name === 'search') return paintSearch();
+    if (name === 'recent') {
+      const since = new Date(Date.now() - 7 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      return paintList('Changed in the last 7 days', 'DriveRecent', { since, limit: 60 }, 'Nothing in your Drive changed in the last 7 days.');
+    }
+    if (name === 'starred') return paintList('Starred', 'DriveStarred', {}, 'You have not starred any files in Drive.');
+    if (name === 'folders') return paintFolders();
+    if (name === 'folder') return paintFolder();
+    if (name === 'localfolder') return paintLocalFolder();
+    if (name === 'index') return paintIndex();
+    if (name === 'agreements') return paintAgreements();
+    if (name === 'people') return paintPeople();
+    if (name === 'storage') return paintStorage();
+  }
+
+  document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.view === 'folders') folderTrail = []; show(b.dataset.view); }));
+  document.getElementById('runbar').addEventListener('click', () => show('index'));
+
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+    if (e.key === '/' && !typing) { e.preventDefault(); show('search'); return; }
+    if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); selected = Math.min(rows.length - 1, selected + 1); document.querySelectorAll('.row').forEach((el) => el.setAttribute('aria-selected', String(Number(el.dataset.i) === selected))); const el = document.querySelector(`.row[data-i="${selected}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); return; }
+    if (e.key === 'ArrowUp' && rows.length) { e.preventDefault(); selected = Math.max(0, selected - 1); document.querySelectorAll('.row').forEach((el) => el.setAttribute('aria-selected', String(Number(el.dataset.i) === selected))); const el = document.querySelector(`.row[data-i="${selected}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); return; }
+    if (e.key === 'Enter' && selected >= 0 && rows[selected] && (!typing || e.target.id !== 'q' || document.activeElement !== e.target)) { select(selected); return; }
+    if (e.key === 'o' && !typing && selected >= 0 && rows[selected]) {
+      const r = rows[selected];
+      window.open(r.url || 'https://drive.google.com/open?id=' + r.fileId, '_blank', 'noopener');
+    }
+  });
+
+  function start(p) {
+    const acct = (p.accounts || [])[0];
+    document.getElementById('who').textContent = acct ? (acct.displayName || acct.accountId) : 'Google Drive';
+    const domain = acct && acct.displayName && acct.displayName.includes('@') ? acct.displayName.split('@')[1] : '';
+    ourOrg = domain && !/^(gmail|googlemail|outlook|hotmail|icloud)\./.test(domain) ? domain.split('.')[0].replace(/^./, (c) => c.toUpperCase()) + ` (the organisation at ${domain})` : '';
+    loadHeld();
+    show('search');
+  }
+
+  (async () => {
+    try {
+      const ready = await embabel.manifest.ready;
+      if (ready && ready.ok === false) {
+        main.innerHTML = `<div class="notice bad"><b>This world is missing what Drive needs:</b> ${escapeHtml((ready.missing || []).map((m) => m.name || m).join(', '))}. Install the google realm.</div>`;
+        return;
+      }
+    } catch (_) { /* preflight unavailable: the calls themselves will say */ }
+    const p = await googleStatus();
+    if (!p || p.status !== 'connected') return paintSignIn(p);
+    start(p);
+  })();
+})();
+</script>
+
+<div id="embabel-badge" style="position:fixed;bottom:0;left:0;right:0;text-align:center;padding:6px 0;background:rgba(10,10,15,0.9);border-top:1px solid rgba(99,192,245,0.2);font-size:0.75rem;color:#6b7280;z-index:9999;pointer-events:none;">
+  Created with <a href="https://worlds.embabel.com" target="_blank" rel="noopener noreferrer" style="color:#63c0f5;text-decoration:none;pointer-events:auto;">Embabel Worlds</a>
+</div>
+</body>
+</html>

@@ -1,0 +1,133 @@
+# The agreements in Drive, from what each contract says (FileAgreement, the latest reading per
+# file, local or Drive). Every view takes the latest reading first, so a draft that was later signed is counted
+# once, as signed.
+
+- name: Agreements
+  description: >-
+    Every contract, deed and agreement among the indexed files, local and Drive ("my contracts",
+    "documents that are agreements"), newest first by the date it takes effect:
+    title, kind, counterparty, governing law, effective date, whether it is signed, whether it has
+    a non-compete, and a link.
+  cypher: |
+    MATCH (x:FileAgreement)
+    WITH x.uri AS u, max(x.readAt) AS at
+    MATCH (a:FileAgreement {uri: u, readAt: at})
+    WHERE a.isAgreement = true
+    RETURN a.uri AS uri, a.store AS store, a.path AS path, a.fileId AS fileId, a.title AS title, a.agreementType AS kind, a.counterparty AS counterparty,
+           a.governingLaw AS governingLaw, a.effectiveDate AS effectiveDate, a.executed AS executed,
+           a.hasNonCompete AS hasNonCompete, a.url AS url
+    ORDER BY effectiveDate DESC
+
+- name: AgreementsWith
+  description: >-
+    The agreements with one party, most recent first ("the latest contract with X", "our agreements
+    with X", "the most recent contract document between <our company> and X": our own company is a
+    party to every agreement, so only X narrows it): who it is with, kind, effective date, signed
+    or not, and a link. `party` is any part of the name, case ignored ('acme').
+  params:
+    party: { type: string, description: "Part of the party's name, e.g. 'acme' or 'beta'." }
+  cypher: |
+    MATCH (x:FileAgreement)
+    WITH x.uri AS u, max(x.readAt) AS at
+    MATCH (a:FileAgreement {uri: u, readAt: at})
+    WHERE a.isAgreement = true AND (toLower(a.counterparty) CONTAINS toLower($party) OR toLower(a.parties) CONTAINS toLower($party))
+    RETURN a.uri AS uri, a.store AS store, a.path AS path, a.fileId AS fileId, a.title AS title, a.agreementType AS kind, a.counterparty AS counterparty,
+           a.effectiveDate AS effectiveDate, a.executed AS executed, a.keyPoints AS keyPoints, a.url AS url
+    ORDER BY effectiveDate DESC
+
+- name: AgreementsByLaw
+  description: >-
+    The agreements governed by a law or jurisdiction ("documents under Delaware law", "contracts
+    governed by English law"; 'delaware', 'new south wales', 'england'),
+    with the clause's wording as read, counterparty and a link.
+  params:
+    law: { type: string, description: "Part of the governing law or jurisdiction, e.g. 'delaware'." }
+  cypher: |
+    MATCH (x:FileAgreement)
+    WITH x.uri AS u, max(x.readAt) AS at
+    MATCH (a:FileAgreement {uri: u, readAt: at})
+    WHERE a.isAgreement = true AND toLower(a.governingLaw) CONTAINS toLower($law)
+    RETURN a.uri AS uri, a.store AS store, a.path AS path, a.fileId AS fileId, a.title AS title, a.governingLaw AS governingLaw, a.counterparty AS counterparty,
+           a.effectiveDate AS effectiveDate, a.url AS url
+    ORDER BY effectiveDate DESC
+
+- name: NonCompetes
+  description: >-
+    The agreements that contain a non-compete ("documents with non-competes", "our restraints of
+    trade"), with what each restricts (who, activity, how long, where), any non-solicitation, the
+    counterparty and a link: the place to start for "what are the key points of our non-competes".
+  cypher: |
+    MATCH (x:FileAgreement)
+    WITH x.uri AS u, max(x.readAt) AS at
+    MATCH (a:FileAgreement {uri: u, readAt: at})
+    WHERE a.isAgreement = true AND a.hasNonCompete = true
+    RETURN a.uri AS uri, a.store AS store, a.path AS path, a.fileId AS fileId, a.title AS title, a.counterparty AS counterparty, a.nonCompete AS nonCompete,
+           a.nonSolicit AS nonSolicit, a.executed AS executed, a.effectiveDate AS effectiveDate, a.url AS url
+    ORDER BY effectiveDate DESC
+
+- name: ExecutedAgreementsByCounterparty
+  description: >-
+    Who the person's organisation has the most signed agreements with: one row per counterparty,
+    the number signed, the number among their files in all, and the latest effective date ("who
+    do we have the most executed agreements with").
+  cypher: |
+    MATCH (x:FileAgreement)
+    WITH x.uri AS u, max(x.readAt) AS at
+    MATCH (a:FileAgreement {uri: u, readAt: at})
+    WHERE a.isAgreement = true AND a.counterparty IS NOT NULL
+    WITH a.counterparty AS counterparty,
+         sum(CASE WHEN a.executed = 'signed' THEN 1 ELSE 0 END) AS signed,
+         count(a) AS total, max(a.effectiveDate) AS latest
+    RETURN counterparty, signed, total, latest
+    ORDER BY signed DESC, total DESC
+
+- name: AgreementContacts
+  description: >-
+    The people and organisations the person has agreements with, and the email addresses their
+    agreements give ("emails of the people we have agreements with"), one row per counterparty with the agreements' titles.
+  cypher: |
+    MATCH (x:FileAgreement)
+    WITH x.uri AS u, max(x.readAt) AS at
+    MATCH (a:FileAgreement {uri: u, readAt: at})
+    WHERE a.isAgreement = true AND a.counterparty IS NOT NULL
+    WITH a.counterparty AS counterparty, collect(DISTINCT a.emails) AS emailLists,
+         collect(DISTINCT a.signatories) AS signatoryLists, collect(a.title) AS agreements
+    RETURN counterparty,
+           [e IN reduce(all = [], l IN emailLists | all + split(coalesce(l, ''), ' | ')) WHERE e <> ''] AS emails,
+           [s IN reduce(all = [], l IN signatoryLists | all + split(coalesce(l, ''), ' | ')) WHERE s <> ''] AS signatories,
+           agreements
+    ORDER BY counterparty
+
+- name: CompareNonCompetes
+  description: >-
+    How one party's non-compete compares with another's ("how does X's non-compete compare with
+    Y's"): two parties' non-competes side by side, from what each agreement says: for each, the agreement,
+    whether it is signed, how many months it runs after the engagement, where it applies, what it
+    forbids and whom it binds; then which runs longer, which covers more places, and the places
+    only one covers. `a` and `b` are parts of the parties' names ('zeta', 'kappa'). Where a party
+    has several agreements with a non-compete, each is a row; the latest takes effect last.
+  params:
+    a: { type: string, description: "Part of the first party's name, e.g. 'zeta'." }
+    b: { type: string, description: "Part of the second party's name, e.g. 'kappa'." }
+  cypher: |
+    MATCH (x:FileAgreement)
+    WITH x.uri AS u, max(x.readAt) AS at
+    MATCH (n:FileAgreement {uri: u, readAt: at})
+    WHERE n.isAgreement = true AND n.hasNonCompete = true
+      AND (toLower(n.counterparty) CONTAINS toLower($a) OR toLower(n.counterparty) CONTAINS toLower($b))
+    WITH collect(n) AS ns
+    UNWIND [n IN ns WHERE toLower(n.counterparty) CONTAINS toLower($a)] AS x
+    UNWIND [n IN ns WHERE toLower(n.counterparty) CONTAINS toLower($b)] AS y
+    RETURN x.counterparty AS party, x.title AS agreement, x.executed AS executed, x.effectiveDate AS effectiveDate,
+           x.restraintMonths AS months, x.restraintTerritories AS territories, x.restraintActivity AS activity,
+           y.counterparty AS otherParty, y.title AS otherAgreement, y.executed AS otherExecuted, y.effectiveDate AS otherEffectiveDate,
+           y.restraintMonths AS otherMonths, y.restraintTerritories AS otherTerritories, y.restraintActivity AS otherActivity,
+           CASE WHEN x.restraintMonths IS NULL OR y.restraintMonths IS NULL THEN 'unknown'
+                WHEN x.restraintMonths > y.restraintMonths THEN x.counterparty
+                WHEN y.restraintMonths > x.restraintMonths THEN y.counterparty ELSE 'the same' END AS runsLonger,
+           CASE WHEN size(coalesce(x.restraintTerritories, [])) > size(coalesce(y.restraintTerritories, [])) THEN x.counterparty
+                WHEN size(coalesce(y.restraintTerritories, [])) > size(coalesce(x.restraintTerritories, [])) THEN y.counterparty ELSE 'the same' END AS coversMorePlaces,
+           [t IN coalesce(x.restraintTerritories, []) WHERE NOT t IN coalesce(y.restraintTerritories, [])] AS onlyFirst,
+           [t IN coalesce(y.restraintTerritories, []) WHERE NOT t IN coalesce(x.restraintTerritories, [])] AS onlySecond
+    ORDER BY effectiveDate DESC, otherEffectiveDate DESC
+

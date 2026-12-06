@@ -1,15 +1,19 @@
-# pack-google
+# realm-google
 
-Google Workspace (Sheets, Drive, Docs) via vendored OpenAPI 3 specs —
-gives the LLM full request **and** response types for the
-batchUpdate-heavy parts of the surface where flat tool descriptions
-never get there.
+Google Drive as files you can search, read and index, plus Sheets and Docs through Google's own
+APIs.
 
-> Pack authoring reference: see
-> [`docs/pack-format.md`](https://github.com/embabel/assistant/blob/main/docs/pack-format.md)
-> in the assistant repo for the full pack format spec — vendored
-> OpenAPI specs, OAuth2, identity introspection, admin OAuth app
-> registry, and per-workspace overrides are all documented there.
+- **Drive files are Files.** A `GoogleDriveFile` carries `:File`, its path is `drive/<name>`, and it
+  fills File's properties, so a question about "my files" reads Drive the way it reads a folder on
+  disk. Found by name, kind, owner, folder, date, starred or content, with every filter sent to
+  Drive as Drive's own search terms.
+- **Indexed for search.** `driveIndex` puts the text of the files you choose into the world's
+  documents store (`drive://<id>`, tag `drive`, Drive's modified time as the version), so they are
+  found by meaning and by exact words, with the passage that matched, and an unchanged file is
+  never exported twice.
+- **An app.** `apps/drive.html`: one search box over the index and Drive's own search, recent,
+  starred and folders, a reading pane, and the index's state.
+- **Sheets and Docs** through vendored OpenAPI specs, and a guarded Docs editor (`docsEditor`).
 
 ## Why
 
@@ -70,78 +74,21 @@ to read from this slot, the legacy `google` provider can be retired
 
 ### For end users
 
-1. Open **Settings → Connected Services**.
-2. Click **Authorize** on the `google-workspace` row.
-3. Consent on Google's page. Done — `gateway.{sheets,drive,docs}.*`
-   are all live in chat (one consent screen covers all three).
+Sign in once: the Drive app offers **Sign in with Google**, and so does **Settings → Keys and
+connections**. One consent covers Drive, Docs, Sheets, Gmail and Calendar.
 
-If the row shows **"Not configured"**, the deployment operator hasn't
-registered the Google Cloud app yet — show them the next section.
+### For whoever runs the server (once)
 
-### For installation admins (one-time setup)
+1. In Google Cloud, create an OAuth client (**Web application**). On Google Workspace, set the
+   consent screen's user type to **Internal**: no verification, no user cap, no weekly sign-out.
+2. Enable the Google Drive, Docs and Sheets APIs on that project.
+3. Add this appliance's redirect URI, `<public origin>/api/v1/auth/oauth2/callback`
+   (the console shows the exact value under Settings → Keys and connections).
+4. Enter the client id and secret for `google-workspace`: for everyone, in the org vault
+   (`PUT /api/v1/admin/org-vault/provider/google-workspace`), or for one person under Settings →
+   Keys and connections → "Use my own OAuth app", which wins over the vault.
 
-Done once per installation. Every workspace in the installation
-inherits — end users just click Authorize.
-
-**You can reuse the same Google Cloud OAuth client your assistant
-already uses for the in-code Gmail/Calendar integration** (the
-client-id/secret under `assistant.google.*`). The `google-workspace`
-provider id is *local* to the assistant — Google doesn't see it. One
-OAuth client can back any number of provider entries on the assistant
-side, with any scope sets. So the steps below assume reuse; if you
-don't yet have a Google Cloud OAuth client, create one first
-(`console.cloud.google.com/apis/credentials` → **OAuth 2.0 Client ID**
-→ Application type **Web application**).
-
-1. **Enable the APIs** on the same Google Cloud project (the existing
-   project probably only has Gmail and Calendar enabled):
-   - Google Sheets API
-   - Google Drive API
-   - Google Docs API
-2. **Extend the OAuth consent screen** to declare these scopes (in
-   addition to whatever's already there for Gmail/Calendar — same
-   scopes are declared in `apis/apis.yml`):
-   ```
-   openid email profile
-   https://www.googleapis.com/auth/spreadsheets
-   https://www.googleapis.com/auth/drive
-   https://www.googleapis.com/auth/documents
-   ```
-   For an Internal-only Workspace deployment, this is painless. For
-   External users, adding `drive` and `documents` (sensitive /
-   restricted scopes) triggers Google's verification process — plan
-   for the review timeline.
-3. **Authorized redirect URI** — should already be set to your
-   assistant's public callback URL from the existing Gmail/Calendar
-   setup; no change needed:
-   `https://your-host/api/v1/auth/oauth2/callback`
-   (or `http://localhost:8042/api/v1/auth/oauth2/callback` for local
-   dev).
-4. **Add a second `oauth-apps.yml` entry** pointing at the **same**
-   client-id/secret as the existing Gmail/Calendar config — under
-   `{workspaceBase}/admin/oauth-apps.yml` (the same admin directory
-   that holds `pack-sources.yml`, `themes/`, `hints/`, etc.):
-
-   ```yaml
-   apps:
-     google-workspace:
-       client-id: 1234567890-abcdef.apps.googleusercontent.com   # same value as assistant.google.client-id
-       client-secret: GOCSPX-...                                   # same value as assistant.google.client-secret
-   ```
-
-   Hot-reloaded — no restart needed. Every workspace in the
-   installation will see "Authorize" appear in Settings.
-
-   End users will see two Connected Services entries (the legacy
-   Gmail/Calendar one, and Google Workspace) and consent twice.
-   That's the price of the legacy split; once the in-code
-   Gmail/Calendar services migrate to read from `google-workspace`,
-   the legacy entry retires and there's just one consent.
-
-A specific workspace can opt out of the installation default and
-point at its own Google Cloud app by writing the same shape to
-`<workspace>/config/oauth-apps.yml` — useful if one team needs a
-different brand on the consent screen.
+`oauth-apps.yml` files are retired and no longer read.
 
 Token refresh is automatic. End users can disconnect from the same
 Settings panel any time.
