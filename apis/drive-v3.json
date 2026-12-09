@@ -2158,12 +2158,13 @@
       }
      },
      {
-      "description": "Data format for the response.",
+      "description": "Data format for the response. `media` downloads the file's own bytes (files.get supports media download).",
       "in": "query",
       "name": "alt",
       "schema": {
        "enum": [
-        "json"
+        "json",
+        "media"
        ],
        "type": "string"
       }
