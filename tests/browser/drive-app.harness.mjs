@@ -38,14 +38,25 @@ const byId = { ...folders, ...files };
 const GARDEN = { uri: 'folder://samples/notes/Garden plan.txt', store: 'folder', path: 'samples/notes/Garden plan.txt', title: 'Garden plan.txt',
   snippet: 'Plant tomatoes in October. Compost\nPlant tomatoes in October. Compost the beds.', score: 0.55, rank: 3 };
 
+/* "documents with igor": the index holds no file about Igor, so by meaning it offers its nearest
+   neighbours, other people's deeds, a little above where it offers nothing at all; Drive finds
+   Igor's own agreement by its name. */
+const IGOR_NEIGHBOURS = [
+  { uri: 'drive://tomasA', store: 'drive', fileId: 'tomasA', title: files.tomasA.name, snippet: 'Advisory Services Agreement dated 12 May 2026', score: 0.66, rank: 1 },
+  { uri: 'folder://samples/contracts/Dana.docx', store: 'folder', path: 'samples/contracts/Dana.docx', title: 'Dana.docx', snippet: 'Contractor Services Agreement made on 10 January 2026', score: 0.63, rank: 2 },
+];
+const IGOR = { uri: 'drive://igor', store: 'drive', fileId: 'igor', title: 'Igor Contractor Services Agreement_01June2026.docx', kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: '2026-06-01T10:00:00Z', parentId: 'executed', rank: 1 };
+const AUTH_EXPIRED = "PRODUCER_ERROR: A required data source refused the connection. Unavailable: producer 'driveFiles' (fileslist) failed: AUTH_EXPIRED.";
+const viewArgs = [];
+
 const views = {
-  FileSearch: (a) => (/context layer/.test(a.q || '') ? [GARDEN] : [
+  FileSearch: (a) => (/igor/.test(a.q || '') ? IGOR_NEIGHBOURS : /expired/.test(a.q || '') ? [] : /context layer/.test(a.q || '') ? [GARDEN] : [
     { uri: 'drive://tomasA', store: 'drive', fileId: 'tomasA', title: files.tomasA.name, snippet: 'The Advisor shall not compete with the Company for 12 months', score: 0.82, rank: 1 },
     { uri: 'folder://samples/contracts/Dana.docx', store: 'folder', path: 'samples/contracts/Dana.docx', title: 'Dana.docx', snippet: 'will not work for a direct competitor for 6 months', score: 0.7, rank: 2 },
     GARDEN,
   ]),
   FileSearchWords: () => [],
-  FileSearchLive: (a) => (/context layer/.test(a.q || '') ? [] : [
+  FileSearchLive: (a) => (a.q === 'igor' ? [IGOR] : /expired/.test(a.q || '') ? { rows: [], warnings: [AUTH_EXPIRED] } : /context layer/.test(a.q || '') ? [] : [
     { uri: 'drive://plan', store: 'drive', fileId: 'plan', title: 'Pricing plan', kind: 'doc', mimeType: DOC, owner: 'Morgan Reyes', mine: true, modifiedAt: files.plan.modifiedTime, parentId: 'root', rank: 1 },
     { uri: 'drive://tomasC', store: 'drive', fileId: 'tomasC', title: files.tomasC.name, kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: files.tomasC.modifiedTime, sizeBytes: 51000, parentId: 'executed', rank: 2 },
     { uri: 'folder://samples/notes/Pricing thoughts.md', store: 'folder', path: 'samples/notes/Pricing thoughts.md', title: 'Pricing thoughts.md', ext: 'md', lines: 'We think USD 500 per server per month', rank: 3 },
@@ -111,6 +122,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
 const calls = [];
+const toolArgs = [];
 let slowIngest = false;
 
 await page.route('**/api/v1/auth/oauth2/providers', (r) => r.fulfill({ json: [{ name: 'google-workspace', status: 'connected', accounts: [{ accountId: '1', displayName: 'morgan@larkspur.example' }] }] }));
@@ -123,12 +135,15 @@ await page.route(/\/api\/v1\/views\/([^/]+)\/invoke/, async (r) => {
     columnSources: {}, metrics: { durationMs: 1, externalCalls: 0, semanticCalls: 0, cacheHit: false }, ...extra });
   if (!f) return r.fulfill({ json: envelope({ status: 'FAILED', outcome: 'FAILED', data: [], error: { code: 'NO_STUB', message: 'no stub for ' + name } }) });
   const body = JSON.parse(r.request().postData() || '{}');
-  const data = f(body.args || body.params || {});
-  return r.fulfill({ json: envelope({ status: 'SUCCEEDED', outcome: data.length ? 'OK' : 'EMPTY', data }) });
+  viewArgs.push({ name, args: body.args || body.params || {} });
+  const out = f(body.args || body.params || {});
+  const data = Array.isArray(out) ? out : out.rows;
+  return r.fulfill({ json: envelope({ status: 'SUCCEEDED', outcome: data.length ? 'OK' : 'EMPTY', data, warnings: Array.isArray(out) ? [] : out.warnings }) });
 });
 await page.route(/\/api\/v1\/tools\/([^/?]+)$/, async (r) => {
   const name = /\/tools\/([^/?]+)$/.exec(r.request().url())[1];
   calls.push('tool:' + name);
+  toolArgs.push({ name, args: JSON.parse(r.request().postData() || '{}') });
   const f = tools[name];
   if (!f) return r.fulfill({ status: 404, body: 'no stub for ' + name });
   if ((name === 'ingest_document' || name === 'ingest_status') && slowIngest) await new Promise((res) => setTimeout(res, 1500));
@@ -268,6 +283,30 @@ check('the weaker match shows on request, with its score and its passage read on
 await page.fill('#q', 'context layer'); await page.press('#q', 'Enter');
 await page.waitForFunction(() => /Nothing closely matches/.test(document.getElementById('results').textContent), null, { timeout: 15000 }).catch(() => {});
 check('a search with only neighbours says nothing closely matches', /Nothing closely matches “context layer”/.test(await page.locator('#results').innerText()));
+
+/* Typed the way people talk: the framing words are not searched for, and the file named for the
+   words leads; meaning-only neighbours beside it are folded away. */
+viewArgs.length = 0;
+await page.fill('#q', 'documents with igor'); await page.press('#q', 'Enter');
+await page.waitForFunction(() => /Igor Contractor/.test(document.getElementById('resultList')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+const sent = (n) => viewArgs.filter((v) => v.name === n).map((v) => v.args.q);
+check('the words lanes look for "igor", not the framing words', sent('FileSearchLive').includes('igor') && sent('FileSearchWords').includes('igor') && sent('FileSearch').includes('documents with igor'),
+  JSON.stringify(viewArgs));
+const igorTitles = await page.locator('#resultList .row:not(.weakrow) .title').allTextContents();
+check('the file named for the words comes first, and the neighbours are folded', igorTitles.length === 1 && /Igor Contractor/.test(igorTitles[0])
+  && /Show 2 weaker matches/.test(await page.locator('.weaktoggle').innerText()), igorTitles.join(' | '));
+check('the page says which words it looked for', /Looking for the words igor/.test(await page.locator('#results').innerText()));
+
+/* Google refused the token: the search says so and offers the sign-in, rather than an empty list. */
+await page.fill('#q', 'expired lease'); await page.press('#q', 'Enter');
+await page.waitForFunction(() => /sign in again/.test(document.getElementById('results')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+const reauth = page.locator('#results .reauth');
+check('a refused Drive token offers the sign-in', (await reauth.count()) === 1 && /Sign in to Google again/.test(await reauth.innerText()),
+  (await page.locator('#results').innerText()).slice(0, 300));
+
+/* Opening the app indexed the recent working set on its own. */
+check('the recent Drive is indexed without asking', toolArgs.some((t) => t.name === 'drive_files_list' && /viewedByMeTime/.test(t.args.q || '')),
+  toolArgs.filter((t) => t.name === 'drive_files_list').map((t) => t.args.q).join(' || ').slice(0, 300));
 
 /* Your folders: listed on the Index page, one opens with its files and an index button */
 await page.click('nav button[data-view="index"]');

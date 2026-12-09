@@ -219,6 +219,24 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
     return { rows: Array.isArray(env.data) ? env.data : [], warnings: env.warnings || [] };
   }
 
+  /* Google refused the sign-in this world holds (a token it expired or revoked). The status check
+     can still read "connected" then, because the account is on record, so the page does not wait
+     for it to say otherwise: wherever a call is refused it offers the sign-in, which comes back
+     to this page. */
+  const AUTH_REFUSED = /AUTH_EXPIRED|AUTHORIZATION_REQUIRED|HTTP 401|UNAUTHENTICATED/;
+  const SIGN_IN_AGAIN = '<button class="btn reauth">Sign in to Google again</button>';
+  function driveFailure(e, lead = '') {
+    const msg = (e && e.message) || String(e);
+    if (AUTH_REFUSED.test(msg)) return `<div class="notice bad"><b>Google wants you to sign in again</b>, so this is not an empty answer. ${SIGN_IN_AGAIN}</div>`;
+    return `<div class="notice bad"><b>Drive did not answer</b>${lead}: ${escapeHtml(msg)}</div>`;
+  }
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('.reauth');
+    if (!b) return;
+    b.disabled = true; b.textContent = 'Opening Google…';
+    location.href = '/api/v1/auth/oauth2/authorize/' + GOOGLE + '?returnTo=' + encodeURIComponent(location.pathname);
+  });
+
   async function getJson(url, init) {
     const r = await fetch(url, Object.assign({ credentials: 'include', headers: { Accept: 'application/json' } }, init || {}));
     if (!r.ok) throw new Error(url + ' answered ' + r.status);
@@ -657,7 +675,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       paintRows(list, '', inner);
       enrich(list, inner, mine);
     } catch (e) {
-      if (mine === searchSeq) document.getElementById('large').innerHTML = `<div class="notice bad"><b>Drive did not answer</b>: ${escapeHtml(e.message)}</div>`;
+      if (mine === searchSeq) document.getElementById('large').innerHTML = driveFailure(e);
     }
     document.getElementById('findDupes').addEventListener('click', () => findDuplicates(mine));
   }
@@ -687,7 +705,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       paintRows(flat, '', inner);
       enrich(flat, inner, searchSeq);
     } catch (e) {
-      box.innerHTML = `<div class="notice bad"><b>Drive did not answer</b>, so this is not "no duplicates": ${escapeHtml(e.message)}</div>`;
+      box.innerHTML = driveFailure(e, ', so this is not "no duplicates"');
     }
   }
 
@@ -735,6 +753,30 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
      index's embeddings: a query about nothing in the files scores every file 0.53 to 0.58, and
      a passage that is about the words scores 0.6 and up. A file that has the words scores 1. */
   const WEAK_MEANING = 0.6;
+  /* When some file has the words, a file found only by meaning must be closer than this to stand
+     beside it: "documents with igor" put deeds about other people at 0.62 to 0.67 above Igor's own
+     agreements, which Drive found by name. */
+  const BESIDE_WORDS = 0.7;
+
+  /* The words a search is for. People type the way they speak ("documents with igor", "files
+     about the lease"); the words lanes and Drive's own search look for every word given, so the
+     framing words would have to appear in the file too. Meaning gets the whole sentence. A quoted
+     phrase is taken as typed. */
+  const FRAMING = new Set(['document', 'documents', 'doc', 'docs', 'file', 'files', 'folder', 'folders',
+    'with', 'about', 'regarding', 're', 'involving', 'mentioning', 'from', 'by', 'for', 'of', 'to', 'on', 'in',
+    'the', 'a', 'an', 'my', 'our', 'all', 'any', 'some', 'show', 'me', 'find', 'get', 'list', 'and']);
+  function searchWords(q) {
+    const t = q.trim();
+    if (/^".*"$/.test(t)) return t.slice(1, -1);
+    const kept = t.split(/\s+/).filter((w) => !FRAMING.has(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
+    return kept.length ? kept.join(' ') : t;
+  }
+  /* True when every search word is in the file's name: the strongest sign it is the file meant. */
+  function nameHas(title, words) {
+    const name = String(title || '').toLowerCase();
+    const ws = words.toLowerCase().split(/\s+/).filter(Boolean);
+    return ws.length > 0 && ws.every((w) => name.includes(w));
+  }
 
   /* A passage as the index stores it: its section's heading, then its words. A file with no
      headings gets a heading made of its own first words, so the passage reads them twice; the
@@ -748,7 +790,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
     return head && rest.trimStart().startsWith(head) ? rest : text;
   }
 
-  function merge(meaning, words, live) {
+  function merge(meaning, words, live, terms) {
     const by = new Map();
     const add = (list, lane) => list.forEach((r, i) => {
       const id = uriOf(r);
@@ -766,10 +808,15 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       by.set(id, m);
     });
     add(meaning, 'meaning'); add(words, 'words'); add(live, 'live');
+    /* A file named for the words goes first: whoever typed a name meant that file. */
+    for (const m of by.values()) if (terms && nameHas(m.title, terms)) { m.named = true; m.score += 1; }
     const out = [...by.values()].sort((a, b) => b.score - a.score);
     /* A file found only by meaning, and only faintly, is a neighbour rather than a match: the
-       index always returns its nearest passages, even when nothing is about the words. */
-    for (const m of out) m.weak = m.lanes.length === 1 && m.lanes[0] === 'meaning' && (m.meaningScore ?? 0) < WEAK_MEANING;
+       index always returns its nearest passages, even when nothing is about the words. Beside
+       files that have the words, the bar for a meaning-only neighbour is higher. */
+    const anyWords = out.some((m) => m.lanes.some((l) => l !== 'meaning'));
+    const bar = anyWords ? BESIDE_WORDS : WEAK_MEANING;
+    for (const m of out) m.weak = m.lanes.length === 1 && m.lanes[0] === 'meaning' && (m.meaningScore ?? 0) < bar;
     return out;
   }
 
@@ -795,22 +842,26 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       else paintChoice(q, 'search', c.kind === 'find' ? 'it reads as a file name' : c.by === 'model' ? 'the model read it as a topic' : 'it reads as a topic');
     });
     const started = performance.now();
+    const terms = searchWords(q);
     const settled = await Promise.allSettled([
       view('FileSearch', { q }, signal),
-      view('FileSearchWords', { q }, signal),
-      view('FileSearchLive', { q }, signal),
+      view('FileSearchWords', { q: terms }, signal),
+      view('FileSearchLive', { q: terms }, signal),
     ]);
     if (mine !== searchSeq) return;
     const [m, w, l] = settled.map((s) => (s.status === 'fulfilled' ? s.value.rows : null));
     const failed = settled.map((s, i) => (s.status === 'rejected' ? ['the index (meaning)', 'the index (words)', 'the live search'][i] + ': ' + (s.reason && s.reason.message) : null)).filter(Boolean);
-    const unreachable = (settled[2].status === 'fulfilled' ? settled[2].value.warnings : []).filter((w) => /PRODUCER_ERROR/.test(w))
-      .map((w) => (/drive/i.test(w) && /AUTH/.test(w) ? 'Google Drive is not signed in, so Drive was not searched live' : w.replace(/^PRODUCER_ERROR:\s*/, '').slice(0, 160)));
-    const merged = merge(m || [], w || [], l || []);
+    const producerErrors = (settled[2].status === 'fulfilled' ? settled[2].value.warnings : []).filter((w) => /PRODUCER_ERROR/.test(w));
+    const authRefused = producerErrors.some((w) => /drive/i.test(w) && /AUTH/.test(w)) || failed.some((f) => AUTH_REFUSED.test(f));
+    const unreachable = producerErrors.filter((w) => !(/drive/i.test(w) && /AUTH/.test(w))).map((w) => w.replace(/^PRODUCER_ERROR:\s*/, '').slice(0, 160));
+    const merged = merge(m || [], w || [], l || [], terms);
     lastQuery = q; lastResults = merged;
     const ms = Math.round(performance.now() - started);
     status.innerHTML = `${merged.length} file${merged.length === 1 ? '' : 's'} in ${ms} ms · about it ${m ? m.length : '—'} · has the words ${w ? w.length : '—'} · live ${l ? l.length : '—'}`;
     let notes = '';
-    if (failed.length) notes += `<div class="notice bad"><b>Not every lane answered</b>, so this list may be missing files. ${failed.map(escapeHtml).join('; ')}</div>`;
+    if (authRefused) notes += `<div class="notice bad"><b>Google wants you to sign in again</b>, so Drive itself was not searched; these are only what the index holds. ${SIGN_IN_AGAIN}</div>`;
+    if (terms !== q.trim()) notes += `<div class="meta">Looking for the words <b>${escapeHtml(terms)}</b>; meaning reads the whole of “${escapeHtml(q)}”.</div>`;
+    if (failed.length && !authRefused) notes += `<div class="notice bad"><b>Not every lane answered</b>, so this list may be missing files. ${failed.map(escapeHtml).join('; ')}</div>`;
     if (unreachable.length) notes += `<div class="notice"><b>Partly searched:</b> ${[...new Set(unreachable)].map(escapeHtml).join('; ')}. Everything else answered.</div>`;
     else if (merged.length === 0) notes += `<div class="notice"><b>No file matches “${escapeHtml(q)}”</b> in the index or in Drive's own search.</div>`;
     else if (merged.every((r) => r.weak)) notes += `<div class="notice"><b>Nothing closely matches “${escapeHtml(q)}”.</b> No file has the words, and the nearest by meaning score under ${WEAK_MEANING}; they are folded away below, with their scores.</div>`;
@@ -837,8 +888,8 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       const first = box.querySelector('.row.weakrow');
       const t = document.createElement('button');
       t.className = 'btn ghost weaktoggle';
-      t.textContent = `Show ${weakCount} weaker match${weakCount === 1 ? '' : 'es'} by meaning (score under ${WEAK_MEANING})`;
-      t.addEventListener('click', () => { const hid = box.classList.toggle('hideweak'); t.textContent = hid ? `Show ${weakCount} weaker match${weakCount === 1 ? '' : 'es'} by meaning (score under ${WEAK_MEANING})` : 'Hide the weaker matches'; });
+      t.textContent = `Show ${weakCount} weaker match${weakCount === 1 ? '' : 'es'} by meaning`;
+      t.addEventListener('click', () => { const hid = box.classList.toggle('hideweak'); t.textContent = hid ? `Show ${weakCount} weaker match${weakCount === 1 ? '' : 'es'} by meaning` : 'Hide the weaker matches'; });
       box.insertBefore(t, first);
     }
     for (const [id, key] of [['tsort', 'sort'], ['tkind', 'kind'], ['towner', 'owner']]) {
@@ -912,7 +963,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
     } catch (e) {
       if (mine !== searchSeq) return;
       document.getElementById('lanes').textContent = '';
-      document.getElementById('list').innerHTML = `<div class="notice bad"><b>Drive did not answer</b>, so this is not an empty list: ${escapeHtml(e.message)}</div>`;
+      document.getElementById('list').innerHTML = driveFailure(e, ', so this is not an empty list');
     }
   }
 
@@ -935,7 +986,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
         if (!found.length) { list.innerHTML = `<div class="notice">No folder's name contains “${escapeHtml(name)}”.</div>`; rows = []; return; }
         paintRows(found.map((f) => Object.assign({ kind: 'folder' }, f)), '', list);
       } catch (e) {
-        if (mine === searchSeq) list.innerHTML = `<div class="notice bad"><b>Drive did not answer</b>: ${escapeHtml(e.message)}</div>`;
+        if (mine === searchSeq) list.innerHTML = driveFailure(e);
       }
     };
     let t = null;
@@ -965,7 +1016,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
         paintRows(found, lastQuery, box);
         enrich(found, box, mine).then(() => liveExtracts(found, box, lastQuery, mine));
       } catch (err) {
-        if (mine === searchSeq) box.innerHTML = `<div class="notice bad"><b>Drive did not answer</b>: ${escapeHtml(err.message)}</div>`;
+        if (mine === searchSeq) box.innerHTML = driveFailure(err);
       }
     });
     main.querySelectorAll('[data-crumb]').forEach((a) => a.addEventListener('click', () => {
@@ -985,7 +1036,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       if (!list.length) { document.getElementById('list').innerHTML = '<div class="notice">This folder is empty.</div>'; rows = []; return; }
       paintRows(list, '', document.getElementById('list'));
     } catch (e) {
-      if (mine === searchSeq) document.getElementById('list').innerHTML = `<div class="notice bad"><b>Drive did not answer</b>, so this is not an empty folder: ${escapeHtml(e.message)}</div>`;
+      if (mine === searchSeq) document.getElementById('list').innerHTML = driveFailure(e, ', so this is not an empty folder');
     }
   }
 
@@ -1230,10 +1281,12 @@ ${text.slice(0, 60000)}`;
   function mountRun(host, run) {
     if (!host || !run) return;
     host.innerHTML = runPanelHtml(run);
-    const stop = document.getElementById('stopRun');
+    /* Looked up within the host: a run started on its own is mounted on a host not on the page,
+       and is shown by the strip under the menu until the Index page mounts it there. */
+    const stop = host.querySelector('#stopRun');
     if (stop) stop.addEventListener('click', () => { run.stop = true; stop.textContent = 'Stopping…'; stop.disabled = true; });
-    const box = document.getElementById('plog');
-    box.innerHTML = run.log.map((l) => `<div class="${l.cls}">${escapeHtml(l.text)}</div>`).join('');
+    const box = host.querySelector('#plog');
+    if (box) box.innerHTML = run.log.map((l) => `<div class="${l.cls}">${escapeHtml(l.text)}</div>`).join('');
     paintRun(run);
   }
 
@@ -1636,8 +1689,23 @@ ${text.slice(0, 60000)}`;
     document.getElementById('who').textContent = acct ? (acct.displayName || acct.accountId) : 'Google Drive';
     const domain = acct && acct.displayName && acct.displayName.includes('@') ? acct.displayName.split('@')[1] : '';
     ourOrg = domain && !/^(gmail|googlemail|outlook|hotmail|icloud)\./.test(domain) ? domain.split('.')[0].replace(/^./, (c) => c.toUpperCase()) + ` (the organisation at ${domain})` : '';
-    loadHeld();
+    loadHeld().then(autoSync);
     show('search');
+  }
+
+  /* The files someone uses are indexed without their asking, at most twice a day from this
+     browser: a search by meaning answers from whatever the index holds, and an index nobody filled
+     answers with the wrong files. The run is the Index page's own Sync, so that page shows its
+     progress when opened; unchanged files cost one check each. */
+  const AUTO_SYNC_KEY = 'drive.autoSyncAt';
+  const AUTO_SYNC_EVERY_MS = 12 * 3600 * 1000;
+  function autoSync() {
+    let last = 0;
+    try { last = Number(localStorage.getItem(AUTO_SYNC_KEY)) || 0; } catch (_) { /* storage unavailable: sync this visit */ }
+    if (activeRun || Date.now() - last < AUTO_SYNC_EVERY_MS) return;
+    try { localStorage.setItem(AUTO_SYNC_KEY, String(Date.now())); } catch (_) { /* nothing kept */ }
+    document.getElementById('indexCount').textContent = 'syncing';
+    runIndexing(document.createElement('div'), 'Indexing what you opened, changed or starred in the last 30 days (started on its own)', () => listFiles(workingSet(30), 500));
   }
 
   (async () => {
