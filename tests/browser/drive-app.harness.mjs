@@ -180,7 +180,8 @@ const listTags = await page.locator('#resultList').innerText();
 check('each hit says where it lives', /your folders/.test(listTags) && /Drive/.test(listTags));
 check('a local file shows its folder path', /samples\s*›\s*contracts/.test(listTags));
 check('a live local hit shows its matching lines', /500 per server/.test(listTags));
-check('a two-word search is a search, and says so', /Searching/.test(await page.locator('#choice').innerText()));
+check('each hit says why it is there', /similar in meaning 0\.82/.test(listTags) && /Drive search/.test(listTags), listTags.slice(0, 400));
+check('the search box asks no model', !calls.includes('tool:ai_classify') && !calls.includes('tool:kg_ask'), calls.filter((c) => /ai_|kg_/.test(c)).join(' '));
 const paths = await page.locator('#resultList .path').allTextContents();
 check('every hit shows its folder path', paths.some((p) => /My Drive\s*›\s*Legal\s*›\s*contracts\s*›\s*executed/.test(p)), paths.join(' / '));
 await page.waitForFunction(() => /from the file/.test(document.getElementById('resultList').textContent), null, { timeout: 15000 }).catch(() => {});
@@ -238,24 +239,19 @@ await page.waitForFunction(() => /Tomas Varga/.test(document.getElementById('aco
 check('agreements show who we signed with, the non-competes and the list',
   /1 signed of 2/.test(await page.locator('#acounter').innerText()) && /12 months/.test(await page.locator('#anc').innerText()) && (await page.locator('#aall .row').count()) === 2);
 
-/* A question gets an answer with its rows and query */
+/* A question is typed into the Ask box, under its warning; the answer shows its rows and query */
 await page.click('nav button[data-view="search"]');
 await page.fill('#q', 'what is the most recent contract with tomas varga?');
 await page.press('#q', 'Enter');
+await page.waitForTimeout(800);
+check('a question typed into search is searched, not answered', !calls.includes('tool:kg_ask') && (await page.locator('#answer').innerText()).trim() === '');
+await page.click('#askBox summary');
+check('the Ask box warns that answers may not be right, and names Claude', /may not be right/.test(await page.locator('#askBox').innerText()) && /Claude/.test(await page.locator('#askBox').innerText())
+  && /\/mcp$/.test(await page.locator('#mcpUrl').innerText()));
+await page.fill('#ask', 'what is the most recent contract with tomas varga?');
+await page.press('#ask', 'Enter');
 await page.waitForFunction(() => /Contractor Services Agreement of 1 June/.test(document.getElementById('answer').textContent), null, { timeout: 15000 });
-check('a question is answered in words, with rows and the query beside it', (await page.locator('#answer table.ans tr').count()) === 2 && (await page.locator('#answer details pre').count()) === 1);
-
-/* The input is classified: a file name searches, a question answers, an undecided phrase asks the model, and the choice can be flipped */
-await page.click('nav button[data-view="search"]');
-for (const [q, want] of [['Tomas Varga Advisor Agreement 20260512.docx', /Searching .*file name/], ['who do we have the most signed agreements with?', /Answering as a question/], ['contracts with a non-compete', /Answering as a question .*model/], ['board meeting notes from june', /Searching .*model read it as a topic/]]) {
-  await page.fill('#q', q); await page.press('#q', 'Enter');
-  await page.waitForFunction(() => /Searching|Answering/.test(document.getElementById('choice').textContent), null, { timeout: 15000 });
-  const said = await page.locator('#choice').innerText();
-  check(`"${q}" is taken the right way`, want.test(said), said);
-}
-await page.click('#flip');
-await page.waitForFunction(() => /Answering as a question .*your choice/.test(document.getElementById('choice').textContent), null, { timeout: 15000 });
-check('the choice can be flipped, and the flip is kept', /your choice/.test(await page.locator('#choice').innerText()));
+check('an asked question is answered in words, with rows and the query beside it', (await page.locator('#answer table.ans tr').count()) === 2 && (await page.locator('#answer details pre').count()) === 1);
 
 /* A local file's preview: its index state and its clauses */
 await page.fill('#q', 'competitor'); await page.press('#q', 'Enter');
