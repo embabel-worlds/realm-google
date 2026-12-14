@@ -21,7 +21,7 @@
     Concept keyword join here. "My docs" means any type: agreements and reports are often
     uploaded PDFs or Word files, so never add a kind or mimeType filter the user did not ask for:
     f.kind = 'doc' means a Google-native Doc only and drops a .docx contract or a PDF. There is no
-    f.content, so never filter on it. A question about what a document says or contains, a named
+    f.content, so never filter on it or read it to summarize a file. A question about what a document says or contains, a named
     one included, is answered from Document passages or full text; its name, owner, dates and
     link come from this node.
   virtualJoins:
