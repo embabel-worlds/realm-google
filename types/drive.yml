@@ -120,9 +120,9 @@
         MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
         WHERE f.kind = 'doc' AND toLower(f.name) CONTAINS 'board' AND f.modifiedAt > '2026-12-01T00:00:00'
         RETURN f.name, f.url, f.modifiedAt ORDER BY f.modifiedAt DESC
-    - q: "what does the Nova Quill option grant deed say about vesting"
+    - q: "what does the Marlow catering contract say about cancellation fees"
       cypher: |
-        MATCH (:Concept {value:'nova quill option grant deed vesting'})-[r:RELEVANT_TO]->(d:Document)
+        MATCH (:Concept {value:'marlow catering contract cancellation fees'})-[r:RELEVANT_TO]->(d:Document)
         WHERE 'drive' IN d.tags
         RETURN d.title, r.snippet, r.rank ORDER BY r.rank
     - q: "which files in my Drive mention the renewal"
