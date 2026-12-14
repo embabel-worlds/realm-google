@@ -12,7 +12,8 @@
   description: >-
     Drive files ABOUT a topic or question, by meaning, from the files that are indexed: each with
     the passage that matched (snippet), its score and rank, the file id and a link. Finds a file
-    whose words differ from the question's. Covers indexed files only; for every file in Drive
+    whose words differ from the question's. Use it for any question about what a document says or
+    contains, including one about a named document. Covers indexed files only; for every file in Drive
     use DriveSearchLive.
   params:
     q: { type: string, description: "What to look for, in words: a topic, a question, a phrase." }
