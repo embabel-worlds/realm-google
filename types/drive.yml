@@ -19,7 +19,11 @@
     folder, from its owner, or from a Concept (content search). The node is metadata only: for
     what a file SAYS, search Documents (indexed Drive files have uri 'drive://<id>') or the
     Concept keyword join here. "My docs" means any type: agreements and reports are often
-    uploaded PDFs or Word files, so never add a kind or mimeType filter the user did not ask for.
+    uploaded PDFs or Word files, so never add a kind or mimeType filter the user did not ask for:
+    f.kind = 'doc' means a Google-native Doc only and drops a .docx contract or a PDF. There is no
+    f.content, so never filter on it or read it to summarize a file. A question about what a document says or contains, a named
+    one included, is answered from Document passages or full text; its name, owner, dates and
+    link come from this node.
   virtualJoins:
     # The same door as every File's: (me)-[:HAS_FILE]->(f:File) reaches Drive beside the local folders.
     - anchorLabel: AssistantUser
@@ -93,7 +97,7 @@
     path: "'drive/' + the file's name: f.path STARTS WITH 'drive/' means in Google Drive. Not unique: two files can share a name; f.id is the identity."
     name: "The file's name as shown in Drive."
     ext: "Lower-case extension without the dot when the name has one ('pdf', 'docx'); absent for Google Docs, Sheets and Slides, which have none. Use f.kind for those."
-    kind: "What the file is, in plain words: 'doc', 'sheet', 'slides', 'folder', 'pdf', 'form', 'drawing', 'image', 'video', 'audio', 'text', 'word', 'excel', 'powerpoint', 'archive' or 'other'. Filter with f.kind = 'doc'."
+    kind: "What the file is, in plain words: 'doc', 'sheet', 'slides', 'folder', 'pdf', 'form', 'drawing', 'image', 'video', 'audio', 'text', 'word', 'excel', 'powerpoint', 'archive' or 'other'. Filter on it only when the user names a type ('my Google Docs'); for 'docs', 'documents' or 'files' add no kind filter."
     mimeType: "Drive's MIME type. A Doc is 'application/vnd.google-apps.document', a Sheet '…spreadsheet', Slides '…presentation', a folder '…folder'. Prefer f.kind."
     url: "The link that opens the file in Drive. Return it when the user wants to open the file."
     sizeBytes:
@@ -117,6 +121,11 @@
         MATCH (me:AssistantUser)-[:HAS_DRIVE_FILE]->(f:GoogleDriveFile)
         WHERE f.kind = 'doc' AND toLower(f.name) CONTAINS 'board' AND f.modifiedAt > '2026-12-01T00:00:00'
         RETURN f.name, f.url, f.modifiedAt ORDER BY f.modifiedAt DESC
+    - q: "what does the Marlow catering contract say about cancellation fees"
+      cypher: |
+        MATCH (:Concept {value:'marlow catering contract cancellation fees'})-[r:RELEVANT_TO]->(d:Document)
+        WHERE 'drive' IN d.tags
+        RETURN d.title, r.snippet, r.rank ORDER BY r.rank
     - q: "which files in my Drive mention the renewal"
       cypher: |
         MATCH (:Concept {value:'renewal'})-[r:RELEVANT_TO {via:'keyword'}]->(f:GoogleDriveFile)
