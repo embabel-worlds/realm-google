@@ -9,7 +9,9 @@
 # Every rule was checked against Drive: the filtered call returns fewer files than the unfiltered.
 # Two things Drive does differently from the graph, said where they matter:
 #   - `name contains` matches the START of words in a name ('board' finds 'Q3 board deck', not
-#     'keyboard'). The graph re-applies the query's own CONTAINS to what comes back, so a pushed
+#     'keyboard'), and ignores case, so each name rule is declared twice: once as written and once
+#     `match: ci`, which is what lets toLower(f.name) CONTAINS 'q3 strategy' reach Drive instead of
+#     being refused as an unfiltered scan. The graph re-applies the query's own CONTAINS to what comes back, so a pushed
 #     name filter can only miss a mid-word match, never return a wrong one.
 #   - Drive's dates are RFC 3339; the graph's ISO-8601 literals are sent as written.
 
@@ -64,6 +66,7 @@
   # The filters Drive applies itself, shared by every keyed door. kind is the graph's word for a
   # MIME type, so each kind Drive can name is its own rule.
   - { property: name, op: CONTAINS, qualifier: " and name contains '{value}'" }
+  - { property: name, op: CONTAINS, match: ci, qualifier: " and name contains '{value}'" }
   - { property: mimeType, op: EQUALS, qualifier: " and mimeType = '{value}'" }
   - { property: kind, op: EQUALS, valuePattern: '^doc$', qualifier: " and mimeType = 'application/vnd.google-apps.document'" }
   - { property: kind, op: EQUALS, valuePattern: '^sheet$', qualifier: " and mimeType = 'application/vnd.google-apps.spreadsheet'" }
@@ -139,6 +142,7 @@
     parentId: "r.parents[0]"
   pushdown:
   - { property: name, op: CONTAINS, qualifier: " and name contains '{value}'" }
+  - { property: name, op: CONTAINS, match: ci, qualifier: " and name contains '{value}'" }
   - { property: mimeType, op: EQUALS, qualifier: " and mimeType = '{value}'" }
   - { property: kind, op: EQUALS, valuePattern: '^doc$', qualifier: " and mimeType = 'application/vnd.google-apps.document'" }
   - { property: kind, op: EQUALS, valuePattern: '^sheet$', qualifier: " and mimeType = 'application/vnd.google-apps.spreadsheet'" }
@@ -216,6 +220,7 @@
     parentId: "r.parents[0]"
   pushdown:
   - { property: name, op: CONTAINS, qualifier: " and name contains '{value}'" }
+  - { property: name, op: CONTAINS, match: ci, qualifier: " and name contains '{value}'" }
   - { property: mimeType, op: EQUALS, qualifier: " and mimeType = '{value}'" }
   - { property: kind, op: EQUALS, valuePattern: '^doc$', qualifier: " and mimeType = 'application/vnd.google-apps.document'" }
   - { property: kind, op: EQUALS, valuePattern: '^sheet$', qualifier: " and mimeType = 'application/vnd.google-apps.spreadsheet'" }
