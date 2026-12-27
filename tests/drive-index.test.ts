@@ -28,7 +28,7 @@ function fakeCtx(files: Record<string, Record<string, unknown>>, held: Held = {}
     },
     sheets: {
       spreadsheetsGet: vi.fn(async () => ({ sheets: [{ properties: { title: "Q1" } }, { properties: { title: "Hidden", hidden: true } }, { properties: { title: "Q2" } }] })),
-      spreadsheetsValuesBatchGet: vi.fn(async () => ({ valueRanges: [{ values: [["Region", "Sales"], ["North", "10"]] }, { values: [["Region", "Sales"], ["South", "7|8"]] }] })),
+      spreadsheetsValuesBatchGet: vi.fn(async (a: { ranges: string }) => ({ valueRanges: [{ values: [["Region", "Sales"], a.ranges === "'Q1'" ? ["North", "10"] : ["South", "7|8"]] }] })),
     },
     ingest: {
       document: vi.fn(async (a: Record<string, unknown>) => { ingested.push(a); return { status: "ingested" }; }),
@@ -78,6 +78,30 @@ describe("rendering", () => {
     expect(r.markdown).toContain("## Q2");
     expect(r.markdown).not.toContain("Hidden");
     expect(r.markdown).toContain("| South | 7\\|8 |");
+  });
+
+  it("asks for each tab's values in a call of its own, quoting the tab's name", async () => {
+    const { ctx, raw } = fakeCtx({});
+    raw.sheets.spreadsheetsGet.mockResolvedValue({ sheets: [{ properties: { title: "Q1" } }, { properties: { title: "Tom's | EU" } }] });
+    const r = await render(ctx, { id: "s1", name: "Sales", mimeType: MIME.sheet });
+    expect(raw.sheets.spreadsheetsValuesBatchGet.mock.calls.map(([a]) => a.ranges)).toEqual(["'Q1'", "'Tom''s | EU'"]);
+    expect(r.markdown).toBe("# Sales\n\n## Q1\n\n| Region | Sales |\n| --- | --- |\n| North | 10 |\n\n## Tom's | EU\n\n| Region | Sales |\n| --- | --- |\n| South | 7\\|8 |");
+  });
+
+  it("leaves out a chart on a tab of its own, which has no cells to ask for", async () => {
+    const { ctx, raw } = fakeCtx({});
+    raw.sheets.spreadsheetsGet.mockResolvedValue({ sheets: [{ properties: { title: "Q1", sheetType: "GRID" } }, { properties: { title: "Chart1", sheetType: "OBJECT" } }] } as never);
+    const r = await render(ctx, { id: "s1", name: "Sales", mimeType: MIME.sheet });
+    expect(raw.sheets.spreadsheetsGet).toHaveBeenCalledWith(expect.objectContaining({ fields: expect.stringContaining("sheetType") }));
+    expect(raw.sheets.spreadsheetsValuesBatchGet.mock.calls.map(([a]) => a.ranges)).toEqual(["'Q1'"]);
+    expect(r.markdown).not.toContain("Chart1");
+  });
+
+  it("downloads a text or CSV file as it is", async () => {
+    const { ctx, raw } = fakeCtx({}, {}, { t1: "plain\r\ntext", c1: "a,b\n1,2" });
+    expect((await render(ctx, { id: "t1", name: "n.txt", mimeType: "text/plain" })).markdown).toBe("plain\ntext");
+    expect((await render(ctx, { id: "c1", name: "n.csv", mimeType: "text/csv" })).markdown).toBe("a,b\n1,2");
+    expect(raw.drive.filesGet).toHaveBeenCalledWith(expect.objectContaining({ fileId: "c1", alt: "media" }));
   });
 
   it("refuses a PDF by name instead of indexing an export artefact", async () => {

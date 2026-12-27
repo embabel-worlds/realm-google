@@ -1160,7 +1160,7 @@
       }
      },
      {
-      "description": "The ranges to retrieve from the spreadsheet.",
+      "description": "One range, in A1 notation. A list is refused, so ask once per range.",
       "in": "query",
       "name": "ranges",
       "schema": {
@@ -2561,7 +2561,7 @@
       }
      },
      {
-      "description": "The [A1 notation or R1C1 notation](/sheets/api/guides/concepts#cell) of the range to retrieve values from.",
+      "description": "One range, in A1 notation. A list is refused, so ask once per range.",
       "in": "query",
       "name": "ranges",
       "schema": {

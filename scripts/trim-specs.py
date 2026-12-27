@@ -18,6 +18,17 @@ LOOSE = {"type": "object", "description": "Deeper structure is not described her
 DROP_PARAMS = {"$.xgafv", "access_token", "callback", "key", "oauth_token", "prettyPrint", "quotaUser",
                "upload_protocol", "uploadType", "userIp"}
 PARAM_KEYS = ("name", "in", "description", "required", "schema")
+ONE_RANGE = {"description": "One range, in A1 notation. A list is refused, so ask once per range."}
+# What the listed operations need that the conversion leaves out or gets wrong, by operation and parameter.
+# Google repeats `ranges` once per range; the reader refuses a file with an array parameter, whole realm included.
+CORRECTIONS = {
+    "files.get": {"alt": {
+        "description": "Data format for the response. `media` downloads the file's own bytes (files.get supports media download).",
+        "schema": {"enum": ["json", "media"], "type": "string"},
+    }},
+    "spreadsheets.get": {"ranges": ONE_RANGE},
+    "spreadsheets.values.batchGet": {"ranges": ONE_RANGE},
+}
 
 
 def listed(apis):
@@ -106,6 +117,8 @@ def trim(spec, ops):
             own = params_of(op.get("parameters"), spec)
             names = {p["name"] for p in own}
             op["parameters"] = own + [p for p in shared_params if p["name"] not in names]
+            corrections = CORRECTIONS.get(op["operationId"], {})
+            op["parameters"] = [{**p, **corrections.get(p["name"], {})} for p in op["parameters"]]
             content = op.get("requestBody", {}).get("content")
             if content is not None:
                 body = content.get("application/json") or {"schema": {"type": "object"}}

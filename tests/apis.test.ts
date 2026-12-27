@@ -10,6 +10,12 @@ import { buildDoc } from "./fixtures";
 
 const apis = readFileSync(new URL("../apis/apis.yml", import.meta.url), "utf8");
 
+interface Parameter { name: string; in: string; required?: boolean; schema?: { type?: string; enum?: string[] } }
+type PathItem = Record<string, { parameters: Parameter[] }>;
+
+const spec = (file: string) =>
+  JSON.parse(readFileSync(new URL(`../apis/${file}`, import.meta.url), "utf8")) as { paths: Record<string, PathItem> };
+
 /** The operations one list of an API in apis/apis.yml names, spelled as the gateway spells them. */
 function listed(api: string, key: "operation-ids" | "write-operation-ids"): string[] {
   const entry = apis.split(/^- /m).find((text) => text.includes(`\n  name: ${api}\n`)) ?? "";
@@ -43,6 +49,40 @@ async function called(): Promise<string[]> {
 }
 
 describe("apis/apis.yml", () => {
+  /*
+   * Worlds takes a parameter only when it is one plain query or path value, and one file that breaks
+   * this stops the approval of every API in the realm. An API's file cannot be loaded here as Worlds
+   * loads it, so this checks the rule on every operation.
+   */
+  it("describes only parameters Worlds accepts", () => {
+    const files = [...apis.matchAll(/^- url: (\S+)/gm)].map(([, file]) => file!);
+    expect(files).toEqual(["sheets-v4.json", "drive-v3.json", "docs-v1.json"]);
+    const refused: string[] = [];
+    for (const file of files) {
+      for (const [path, item] of Object.entries(spec(file).paths)) {
+        for (const [method, { parameters }] of Object.entries(item)) {
+          const names = parameters.map((p) => p.name);
+          const where = `${file} ${method} ${path}`;
+          for (const p of parameters) {
+            const plain = ["query", "path"].includes(p.in) && ["string", "integer", "number", "boolean"].includes(p.schema?.type ?? "")
+              && (p.in === "query" ? /^[A-Za-z_][\w.-]{0,63}$/ : /^[A-Za-z_][\w-]{0,63}$/).test(p.name) && p.name !== "body";
+            if (!plain) refused.push(`${where}: ${p.name}`);
+          }
+          if (names.length > 64 || new Set(names).size !== names.length) refused.push(`${where}: too many, or one twice`);
+          const placeholders = [...path.matchAll(/\{([^{}]*)\}/g)].map(([, name]) => name!).sort();
+          const required = parameters.filter((p) => p.in === "path" && p.required).map((p) => p.name).sort();
+          if (String(placeholders) !== String(required)) refused.push(`${where}: path parameters`);
+        }
+      }
+    }
+    expect(refused).toEqual([]);
+  });
+
+  it("lets a file's own bytes be downloaded, which text and CSV files are read by", () => {
+    const get = spec("drive-v3.json").paths["/files/{fileId}"]!.get!;
+    expect(get.parameters.find((p) => p.name === "alt")!.schema!.enum).toEqual(["json", "media"]);
+  });
+
   it("lists every operation the functions call, and the one that writes as a write", async () => {
     const names = ["docs", "drive", "sheets"];
     const reads = names.flatMap((api) => listed(api, "operation-ids").map((id) => `${api}.${id}`));

@@ -12,7 +12,9 @@ APIs.
   found by meaning and by exact words, with the passage that matched, and an unchanged file is
   never exported twice.
 - **An app.** `apps/drive.html`: one search box over the index and Drive's own search, recent,
-  starred and folders, a reading pane, and the index's state.
+  starred and folders, a reading pane, and the index's state. Opening it indexes the files you
+  opened or changed in the last 30 days and those you starred, up to 500, at most every 12 hours
+  from one browser.
 - **Sheets and Docs** through vendored OpenAPI specs, and a guarded Docs editor (`docsEditor`).
 
 ## Why
@@ -27,6 +29,11 @@ The vendored specs have leading namespace prefixes stripped from
 operationIds (`sheets.spreadsheets.values.batchUpdate` →
 `spreadsheets.values.batchUpdate`) so gateway method names don't
 double-prefix once they pass through `apis.yml`'s `name:` field.
+
+`apis/*.json` is written by `scripts/trim-specs.py` from `specs/upstream/`, so change the script, not
+its output. Worlds accepts only plain values as query and path parameters, and one file that breaks
+this stops the approval of every API here; `tests/apis.test.ts` checks it. That is why `ranges`, which
+Google lets a caller repeat, takes a single range: ask once per range.
 
 ## Namespace
 
@@ -75,7 +82,8 @@ to read from this slot, the legacy `google` provider can be retired
 ### For end users
 
 Sign in once: the Drive app offers **Sign in with Google**, and so does **Settings → Keys and
-connections**. One consent covers Drive, Docs, Sheets, Gmail and Calendar.
+connections**. One consent covers Drive, Docs, Sheets, Gmail and Calendar. When Google later refuses the
+sign-in, the app says so and offers **Sign in to Google again**.
 
 ### For whoever runs the server (once)
 

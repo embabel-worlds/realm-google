@@ -1,6 +1,6 @@
 ---
 name: google-sheets-workflows
-description: Google Sheets workflows — reading and writing ranges in A1 notation, appending rows, batching reads/writes, evaluating formulas, and modifying spreadsheet structure (adding sheets, formatting, conditional formatting) via `spreadsheets.batchUpdate`. Activate this skill BEFORE making any Sheets call when the user asks anything involving spreadsheets, cells, ranges, rows, columns, formulas, charts, or anything in Google Sheets.
+description: Google Sheets workflows — reading and writing ranges in A1 notation, appending rows, batching writes, evaluating formulas, and modifying spreadsheet structure (adding sheets, formatting, conditional formatting) via `spreadsheets.batchUpdate`. Activate this skill BEFORE making any Sheets call when the user asks anything involving spreadsheets, cells, ranges, rows, columns, formulas, charts, or anything in Google Sheets.
 ---
 
 # Google Sheets Workflows
@@ -19,7 +19,7 @@ by underscores:
 | Read spreadsheet metadata (sheets list, properties) | `spreadsheetsGet` |
 | Modify structure (add/remove sheets, formatting, cond. formatting) | `spreadsheetsBatchUpdate` |
 | Read one range | `spreadsheetsValuesGet` |
-| Read several ranges in one call | `spreadsheetsValuesBatchGet` |
+| Read several ranges | `spreadsheetsValuesGet`, once per range |
 | Write one range (overwrite) | `spreadsheetsValuesUpdate` |
 | Write several ranges | `spreadsheetsValuesBatchUpdate` |
 | Append rows after the last data row | `spreadsheetsValuesAppend` |
@@ -89,14 +89,15 @@ return { count: ratings.length, average: Number(avg.toFixed(2)) };
 // NOT: return { rows: r.values }    ← this dumps the sheet into context
 ```
 
-**Several ranges in one call** (one round-trip, much faster than N gets):
+**Several ranges** (one call each: `ranges` on `spreadsheetsValuesBatchGet`
+takes a single range here, and a list is refused):
 
 ```javascript
-const r = await gateway.sheets.spreadsheetsValuesBatchGet({
-  spreadsheetId: "1abc...",
-  ranges: ["Pipeline!A:A", "Forecast!B2:B100", "Notes!A1"],
-});
-const [ids, forecasts, note] = r.valueRanges.map(v => v.values ?? []);
+const read = async (range) =>
+  (await gateway.sheets.spreadsheetsValuesGet({ spreadsheetId: "1abc...", range })).values ?? [];
+const ids = await read("Pipeline!A:A");
+const forecasts = await read("Forecast!B2:B100");
+const note = await read("Notes!A1");
 ```
 
 **Discover sheet names + IDs** (sheetId is needed for any structural
@@ -261,6 +262,6 @@ await gateway.sheets.spreadsheetsBatchUpdate({
   100-row sheet errors. Either resize first via `spreadsheetsBatchUpdate`
   → `appendDimension`, or just use `values_append`.
 - **Quota:** ~100 read or write requests per 100 seconds per user.
-  Batch reads with `values_batchGet`, writes with `values_batchUpdate`,
-  structural changes by stuffing many `requests` into one
-  `spreadsheetsBatchUpdate`. Don't loop one cell at a time.
+  A read takes one range, so read one wide range rather than many small
+  ones. Batch writes with `values_batchUpdate`, structural changes by
+  stuffing many `requests` into one `spreadsheetsBatchUpdate`. Don't loop one cell at a time.
