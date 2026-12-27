@@ -1082,9 +1082,14 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       const meta = await gateway.sheets.spreadsheetsGet({ spreadsheetId: f.fileId, fields: 'sheets(properties(title,hidden))' });
       const tabs = (meta.sheets || []).map((x) => x.properties || {}).filter((p) => p.title && !p.hidden).map((p) => p.title);
       if (!tabs.length) return { markdown: `# ${title}\n\n(no visible tabs)`, truncated: false };
-      const batch = await gateway.sheets.spreadsheetsValuesBatchGet({ spreadsheetId: f.fileId, ranges: tabs.map((t) => `'${t.replace(/'/g, "''")}'`), valueRenderOption: 'FORMATTED_VALUE' });
-      const ranges = Array.isArray(batch) ? batch : (batch.valueRanges || []);
-      return capText([`# ${title}`, ...tabs.map((t, i) => tabMarkdown(t, (ranges[i] && ranges[i].values) || []))].join('\n\n'), title);
+      /* One call per tab: `ranges` carries a single range, and a list would reach Google as one unreadable value. */
+      const sections = [];
+      for (const t of tabs) {
+        const batch = await gateway.sheets.spreadsheetsValuesBatchGet({ spreadsheetId: f.fileId, ranges: `'${t.replace(/'/g, "''")}'`, valueRenderOption: 'FORMATTED_VALUE' });
+        const [got] = Array.isArray(batch) ? batch : (batch.valueRanges || []);
+        sections.push(tabMarkdown(t, (got && got.values) || []));
+      }
+      return capText([`# ${title}`, ...sections].join('\n\n'), title);
     }
     if (TEXT_MIMES.includes(f.mimeType)) return capText(asText(await gateway.drive.filesGet({ fileId: f.fileId, alt: 'media' })), title);
     throw new Error('this kind of file is not read as text yet');
@@ -1679,7 +1684,12 @@ ${text.slice(0, 60000)}`;
     if (activeRun || Date.now() - last < AUTO_SYNC_EVERY_MS) return;
     try { localStorage.setItem(AUTO_SYNC_KEY, String(Date.now())); } catch (_) { /* nothing kept */ }
     document.getElementById('indexCount').textContent = 'syncing';
-    runIndexing(document.createElement('div'), 'Indexing what you opened, changed or starred in the last 30 days (started on its own)', () => listFiles(workingSet(30), 500));
+    runIndexing(document.createElement('div'), 'Indexing what you opened, changed or starred in the last 30 days (started on its own)', () => listFiles(workingSet(30), 500).catch((e) => {
+      /* Nothing was synced, so the next visit tries again: most often the one after signing in to Google again. */
+      try { localStorage.removeItem(AUTO_SYNC_KEY); } catch (_) { /* nothing kept */ }
+      loadHeld();
+      throw e;
+    }));
   }
 
   (async () => {

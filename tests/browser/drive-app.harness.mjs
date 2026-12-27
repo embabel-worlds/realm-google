@@ -13,6 +13,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
 const APP = process.env.APP || 'http://127.0.0.1:8042/apps/google/drive.html';
 const FOLDER = 'application/vnd.google-apps.folder';
 const DOC = 'application/vnd.google-apps.document';
+const SHEET = 'application/vnd.google-apps.spreadsheet';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /* A small Drive: My Drive > Legal > contracts > executed, with agreements and a duplicate pair. */
@@ -26,6 +27,7 @@ const files = {
   tomasA: { id: 'tomasA', name: 'Tomas Varga Advisor Contract 20260512.docx', mimeType: DOCX, modifiedTime: '2026-05-12T10:00:00Z', size: '48211', parents: ['contracts'], owners: [{ displayName: 'Casey Holt', emailAddress: 'casey@larkspur.example' }], ownedByMe: false, md5Checksum: 'aaa' },
   tomasC: { id: 'tomasC', name: 'Tomas Contractor Services Agreement_01June2026.docx', mimeType: DOCX, modifiedTime: '2026-06-01T10:00:00Z', size: '51000', parents: ['executed'], owners: [{ displayName: 'Casey Holt', emailAddress: 'casey@larkspur.example' }], ownedByMe: false, md5Checksum: 'bbb' },
   plan: { id: 'plan', name: 'Pricing plan', mimeType: DOC, modifiedTime: '2026-12-01T10:00:00Z', parents: ['root'], owners: [{ displayName: 'Morgan Reyes' }], ownedByMe: true },
+  sales: { id: 'sales', name: 'Sales', mimeType: SHEET, modifiedTime: '2026-12-02T10:00:00Z', parents: ['root'], owners: [{ displayName: 'Morgan Reyes' }], ownedByMe: true },
   dup1: { id: 'dup1', name: 'scan.pdf', mimeType: 'application/pdf', modifiedTime: '2026-01-01T00:00:00Z', size: '2000000', quotaBytesUsed: '2000000', parents: ['root'], owners: [{ displayName: 'Morgan Reyes' }], ownedByMe: true, md5Checksum: 'zzz' },
   jamesA: { id: 'jamesA', name: 'Board pack.pdf', mimeType: 'application/pdf', modifiedTime: '2026-11-01T00:00:00Z', size: '1000', parents: ['root'], owners: [{ displayName: 'James', emailAddress: 'james@acme.example' }], ownedByMe: false, md5Checksum: 'j1' },
   jamesB: { id: 'jamesB', name: 'Roadmap.pdf', mimeType: 'application/pdf', modifiedTime: '2026-11-02T00:00:00Z', size: '1000', parents: ['root'], owners: [{ displayName: 'James', emailAddress: 'james.k@beta.example' }], ownedByMe: false, md5Checksum: 'j2' },
@@ -47,6 +49,8 @@ const IGOR_NEIGHBOURS = [
 ];
 const IGOR = { uri: 'drive://igor', store: 'drive', fileId: 'igor', title: 'Igor Contractor Services Agreement_01June2026.docx', kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: '2026-06-01T10:00:00Z', parentId: 'executed', rank: 1 };
 const AUTH_EXPIRED = "PRODUCER_ERROR: A required data source refused the connection. Unavailable: producer 'driveFiles' (fileslist) failed: AUTH_EXPIRED.";
+/* The same refusal as Worlds words it when it fails the whole view. */
+const VIEW_REFUSED = "A required data source refused the connection, so this could not be answered. Reconnect the integration, then ask again. Unavailable: producer 'driveFiles' (fileslist) failed: AUTH_EXPIRED.";
 const viewArgs = [];
 
 const views = {
@@ -56,7 +60,7 @@ const views = {
     GARDEN,
   ]),
   FileSearchWords: () => [],
-  FileSearchLive: (a) => (a.q === 'igor' ? [IGOR] : /expired/.test(a.q || '') ? { rows: [], warnings: [AUTH_EXPIRED] } : /context layer/.test(a.q || '') ? [] : [
+  FileSearchLive: (a) => (a.q === 'igor' ? [IGOR] : /expired/.test(a.q || '') ? { rows: [], warnings: [AUTH_EXPIRED] } : /revoked/.test(a.q || '') ? { error: { code: 'SOURCE_UNAVAILABLE', message: VIEW_REFUSED } } : /context layer/.test(a.q || '') ? [] : [
     { uri: 'drive://plan', store: 'drive', fileId: 'plan', title: 'Pricing plan', kind: 'doc', mimeType: DOC, owner: 'Morgan Reyes', mine: true, modifiedAt: files.plan.modifiedTime, parentId: 'root', rank: 1 },
     { uri: 'drive://tomasC', store: 'drive', fileId: 'tomasC', title: files.tomasC.name, kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: files.tomasC.modifiedTime, sizeBytes: 51000, parentId: 'executed', rank: 2 },
     { uri: 'folder://samples/notes/Pricing thoughts.md', store: 'folder', path: 'samples/notes/Pricing thoughts.md', title: 'Pricing thoughts.md', ext: 'md', lines: 'We think USD 500 per server per month', rank: 3 },
@@ -103,7 +107,17 @@ const tools = {
     if (!f) throw new Error('not found');
     return { ...f, mimeType: f.mimeType || FOLDER, webViewLink: 'https://drive.google.com/open?id=' + f.id };
   },
-  drive_files_list: (a) => driveList(a.q, a.fields),
+  drive_files_list: (a) => {
+    if (driveRefused) throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files: Invalid Credentials');
+    return driveList(a.q, a.fields);
+  },
+  sheets_spreadsheets_get: () => ({ sheets: [{ properties: { title: 'Q1' } }, { properties: { title: 'Old', hidden: true } }, { properties: { title: "Tom's" } }] }),
+  /* A list for `ranges` reaches Google as one value it cannot read. */
+  sheets_spreadsheets_values_batchGet: (a) => {
+    const rows = { "'Q1'": [['Region', 'Sales'], ['North', '10']], "'Tom''s'": [['Region', 'Sales'], ['South', '7']] }[a.ranges];
+    if (!rows) throw new Error('HTTP 400: Unable to parse range: ' + JSON.stringify(a.ranges));
+    return { valueRanges: [{ values: rows }] };
+  },
   drive_files_export: (a) => (a.fileId === 'plan' ? 'Intro.\nThe pricing plan sets the price at 500 dollars per unit per month.\nMore.' : 'text'),
   ingest_status: (a) => (a.uri === 'folder://samples/contracts/Dana.docx' ? { exists: true, sourceModifiedAt: '2026-01-10T00:00:00Z' } : { exists: false }),
   ingest_document: () => ({ status: 'ingested', text: 'x'.repeat(10) }),
@@ -124,6 +138,7 @@ page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.tes
 const calls = [];
 const toolArgs = [];
 let slowIngest = false;
+let driveRefused = false;
 
 await page.route('**/api/v1/auth/oauth2/providers', (r) => r.fulfill({ json: [{ name: 'google-workspace', status: 'connected', accounts: [{ accountId: '1', displayName: 'morgan@larkspur.example' }] }] }));
 await page.route('**/api/v1/documents?tag=file', (r) => r.fulfill({ json: { documents: [{ uri: 'drive://tomasA', title: files.tomasA.name, sourceModifiedAt: files.tomasA.modifiedTime, ingestedAt: '2026-12-05T00:00:00Z', chunks: 9 }], totalChunks: 9 } }));
@@ -137,6 +152,7 @@ await page.route(/\/api\/v1\/views\/([^/]+)\/invoke/, async (r) => {
   const body = JSON.parse(r.request().postData() || '{}');
   viewArgs.push({ name, args: body.args || body.params || {} });
   const out = f(body.args || body.params || {});
+  if (out.error) return r.fulfill({ json: envelope({ status: 'FAILED', outcome: 'SOURCE_UNAVAILABLE', data: null, error: out.error }) });
   const data = Array.isArray(out) ? out : out.rows;
   return r.fulfill({ json: envelope({ status: 'SUCCEEDED', outcome: data.length ? 'OK' : 'EMPTY', data, warnings: Array.isArray(out) ? [] : out.warnings }) });
 });
@@ -300,6 +316,11 @@ const reauth = page.locator('#results .reauth');
 check('a refused Drive token offers the sign-in', (await reauth.count()) === 1 && /Sign in to Google again/.test(await reauth.innerText()),
   (await page.locator('#results').innerText()).slice(0, 300));
 
+await page.fill('#q', 'revoked lease'); await page.press('#q', 'Enter');
+await page.waitForFunction(() => /revoked lease/.test(document.getElementById('results')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+check('a view that failed for it offers the sign-in, beside what the index found', (await page.locator('#results .reauth').count()) === 1 && (await page.locator('#resultList .row').count()) > 0,
+  (await page.locator('#results').innerText()).slice(0, 300));
+
 /* Opening the app indexed the recent working set on its own. */
 check('the recent Drive is indexed without asking', toolArgs.some((t) => t.name === 'drive_files_list' && /viewedByMeTime/.test(t.args.q || '')),
   toolArgs.filter((t) => t.name === 'drive_files_list').map((t) => t.args.q).join(' || ').slice(0, 300));
@@ -328,6 +349,38 @@ check('the strip opens the run, with its log, on the Index page', (await page.lo
   (await page.locator('#prog').count()) ? await page.locator('#prog').innerText() : 'no panel');
 await page.waitForFunction(() => /Drive files you used/.test(document.getElementById('coverage').textContent), null, { timeout: 10000 }).catch(() => {});
 check('the Index page says how much of the recent Drive is indexed', /of \d+\s*Drive files you used in the last 30 days are indexed/.test(await page.locator('#coverage').innerText()), await page.locator('#coverage').innerText());
+
+/* A Sheet is read a tab at a time: each visible tab lands as a table of its own. */
+const sheetStored = toolArgs.find((t) => t.name === 'ingest_document' && t.args.uri === 'drive://sales');
+check('a Sheet is indexed with every visible tab', sheetStored?.args.content === "# Sales\n\n## Q1\n\n| Region | Sales |\n| --- | --- |\n| North | 10 |\n\n## Tom's\n\n| Region | Sales |\n| --- | --- |\n| South | 7 |",
+  JSON.stringify(sheetStored?.args.content));
+
+/* The run on opening: once in 12 hours from this browser, and again soon when Google refused it. */
+const HOUR = 3600 * 1000;
+const syncedAt = () => page.evaluate(() => Number(localStorage.getItem('drive.autoSyncAt')));
+/** Opens the app again, the last sync set `hoursAgo` when given, and says whether it listed the recent files. */
+async function reopened(hoursAgo) {
+  if (hoursAgo !== undefined) await page.evaluate((at) => localStorage.setItem('drive.autoSyncAt', String(at)), Date.now() - hoursAgo * HOUR);
+  toolArgs.length = 0;
+  await page.goto(APP);
+  await page.waitForSelector('#q', { timeout: 20000 });
+  await page.waitForTimeout(1000);
+  return toolArgs.some((t) => t.name === 'drive_files_list' && /viewedByMeTime/.test(t.args.q || ''));
+}
+check('opening the app again soon does not sync again', !(await reopened()) && !(await reopened(11.9)));
+check('opening it more than 12 hours later does', (await reopened(12.1)) && Date.now() - (await syncedAt()) < HOUR);
+driveRefused = true;
+const triedRefused = await reopened(13);
+await page.click('nav button[data-view="storage"]');
+await page.waitForSelector('main .reauth', { timeout: 10000 }).catch(() => {});
+check('a page Google answers with 401 offers the sign-in too', (await page.locator('main .reauth').count()) >= 1, (await page.locator('main').innerText()).slice(0, 200));
+let signIn = '';
+await page.route('**/api/v1/auth/oauth2/authorize/**', (r) => { signIn = r.request().url(); return r.fulfill({ contentType: 'text/html', body: 'Google' }); });
+await page.locator('main .reauth').first().click();
+await page.waitForURL('**/authorize/**', { timeout: 10000 }).catch(() => {});
+check('the sign-in comes back to this page', signIn.endsWith('/authorize/google-workspace?returnTo=' + encodeURIComponent(new URL(APP).pathname)), signIn);
+driveRefused = false;
+check('a sync Google refused is tried again after the sign-in', triedRefused && (await reopened()));
 
 /* Badge, errors */
 const badge = await page.locator('#embabel-badge').boundingBox();
