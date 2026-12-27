@@ -238,6 +238,21 @@ await page.selectOption('#tsort', 'newest');
 const newest = await page.locator('#resultList .row .title').first().textContent();
 check('sorting newest first puts the latest change first', /Pricing plan/.test(newest), newest);
 
+/* The heading over files alike only in meaning claims nothing about files filtered out, or never searched. */
+const liveSearch = views.FileSearchLive;
+for (const [why, live] of [['a filter hides the files that have the words', (q) => liveSearch(q).slice(0, 1)], ['Google refused the search', () => ({ rows: [], warnings: [AUTH_EXPIRED] })]]) {
+  views.FileSearchLive = live;
+  await page.fill('#q', 'non compete'); await page.press('#q', 'Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('#tkind option')].some((o) => o.value === 'word') && /non compete|0\.82/.test(document.getElementById('resultList').textContent), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  await page.selectOption('#tkind', 'word');
+  const shown = await page.locator('#results').innerText();
+  check(`no claim that no file has the words when ${why}`, /Similar in meaning, from the index/.test(shown) && /Advisor/.test(shown) && !/Pricing plan/.test(shown) && !/No file has the words/.test(shown), shown.slice(0, 400));
+}
+views.FileSearchLive = liveSearch;
+await page.fill('#q', 'pricing tomas'); await page.press('#q', 'Enter');
+await page.waitForFunction(() => document.querySelectorAll('#resultList .path').length >= 3, null, { timeout: 15000 }).catch(() => {});
+
 /* Saved search */
 await page.click('#saveSearch');
 check('a search can be saved and shows as a chip', (await page.locator('#saved button.chip').count()) === 1);
@@ -653,6 +668,15 @@ await page.unroute('**/api/v1/auth/oauth2/providers', slowlyConnected);
 await page.unroute('**/api/v1/auth/oauth2/providers', notYet);
 driveRefused = false;
 check('a sync Google refused is tried again after the sign-in', triedRefused && (await reopened()));
+/* Refused only once the files were listed: every file fails, and the run is as unfinished as one refused at the start. */
+const media = tools.drive_files_get;
+const refuse = () => { throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files/plan/export: Invalid Credentials'); };
+tools.drive_files_get = refuse; tools.drive_files_export = refuse;
+await reopened(13);
+await page.waitForFunction(() => /Indexing done/.test(document.getElementById('runbar').textContent), null, { timeout: 10000 }).catch(() => {});
+await page.waitForTimeout(300);
+check('a sync refused partway is tried again at the next visit', /failed/.test(await page.locator('#runbar').innerText()) && (await syncedAt()) === 0, await page.locator('#runbar').innerText());
+tools.drive_files_get = media; tools.drive_files_export = exported;
 
 /* A window of the desktop is closed by taking its frame away. */
 release = hold('ingest_status');

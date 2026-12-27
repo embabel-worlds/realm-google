@@ -13,7 +13,8 @@ APIs.
   never exported twice.
 - **An app.** `apps/drive.html`: one search box over the index and Drive's own search, recent,
   starred and folders, a reading pane, and the index's state. Opening it indexes the files you
-  opened, changed or starred in the last 30 days, at most every 12 hours from one browser.
+  opened or changed in the last 30 days and those you starred, up to 500, at most every 12 hours
+  from one browser.
 - **Sheets and Docs** through vendored OpenAPI specs, and a guarded Docs editor (`docsEditor`).
 
 ## Why

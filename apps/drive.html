@@ -867,7 +867,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
     if (firstSimilar >= 0) {
       const h = document.createElement('div');
       h.className = 'group meta';
-      h.textContent = firstSimilar === 0 ? 'No file has the words. Similar in meaning, from the index:' : 'Similar in meaning, from the index (these do not have the words):';
+      h.textContent = 'Similar in meaning, from the index (not found by the words):';
       const at = box.querySelector(`.row[data-i="${firstSimilar}"]`);
       if (at) box.insertBefore(h, at);
     }
@@ -1369,6 +1369,7 @@ ${text.slice(0, 60000)}`;
           }
           else { c.current++; log('skip', `current  ${f.name}`); }
         } catch (e) {
+          if (AUTH_REFUSED.test(e.message)) run.refused = true;
           c.failed++; log('bad', `failed   ${f.name}: ${e.message}`);
         }
         c.done++;
@@ -1429,7 +1430,7 @@ ${text.slice(0, 60000)}`;
       <h2>Index</h2>
       <div id="runHost"></div>
       <div class="stats" id="coverage"></div>
-      <p class="meta" style="font-size:13px">Indexed files are searched by meaning, with the passage that matched. Everything else in Drive is still found by Drive's own word search. Sync indexes the Docs, Sheets, Slides, text, PDF and Office files you opened, changed or starred in the last 30 days; open a folder to index all of it. This also runs by itself when you open Drive here, at most every 12 hours.</p>
+      <p class="meta" style="font-size:13px">Indexed files are searched by meaning, with the passage that matched. Everything else in Drive is still found by Drive's own word search. Sync indexes the Docs, Sheets, Slides, text, PDF and Office files you starred, and those you opened or changed in the last 30 days; open a folder to index all of it. This also runs by itself when you open Drive here, at most every 12 hours.</p>
       <h2 style="margin-top:4px">Google Drive</h2>
       <div class="state"><button class="btn" id="sync">Sync recent Drive files</button></div><div id="syncRun"></div>
       <h2 style="margin-top:14px">Your folders</h2>
@@ -1722,9 +1723,9 @@ ${text.slice(0, 60000)}`;
     if (activeRun || (since >= 0 && since < AUTO_SYNC_EVERY_MS)) return;
     try { localStorage.setItem(AUTO_SYNC_KEY, String(Date.now())); } catch (_) { /* nothing kept */ }
     document.getElementById('indexCount').textContent = 'syncing';
-    runIndexing(document.createElement('div'), 'Indexing what you opened, changed or starred in the last 30 days (started on its own)', () => listFiles(workingSet(30), 500)).then(() => {
+    runIndexing(document.createElement('div'), 'Indexing what you starred, and what you opened or changed in the last 30 days (started on its own)', () => listFiles(workingSet(30), 500)).then(() => {
       if (run.failure) loadHeld();
-      if (run.failure || (run.stop && run !== lastRun)) syncNextTime();
+      if (run.failure || run.refused || (run.stop && run !== lastRun)) syncNextTime();
     });
     const run = lastRun;
     const syncNextTime = () => { try { localStorage.removeItem(AUTO_SYNC_KEY); } catch (_) { /* nothing kept */ } };
