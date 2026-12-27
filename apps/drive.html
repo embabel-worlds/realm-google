@@ -197,6 +197,7 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
   let selected = -1;
   let searchSeq = 0;
   let searchAbort = null;
+  let typed = null;              // the search waiting for a pause in typing
   let lastQuery = '';
   let lastResults = null;
   let folderTrail = [];          // [{fileId, title}]
@@ -234,10 +235,12 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
   const FRAMED = window.top !== window;
   const SIGN_IN_URL = '/api/v1/auth/oauth2/authorize/' + GOOGLE + (FRAMED ? '' : '?returnTo=' + encodeURIComponent(location.pathname));
   const SIGN_IN_AGAIN = '<button class="btn reauth">Sign in to Google again</button>';
+  /* What a failed call shows: the sign-in when Google refused it, else `other`. */
+  function failure(e, lead, other) {
+    return AUTH_REFUSED.test((e && e.message) || String(e)) ? `<div class="notice bad"><b>Google wants you to sign in again</b>${lead}. ${SIGN_IN_AGAIN}</div>` : other;
+  }
   function driveFailure(e, lead = '') {
-    const msg = (e && e.message) || String(e);
-    if (AUTH_REFUSED.test(msg)) return `<div class="notice bad"><b>Google wants you to sign in again</b>${lead || ', so this is not an empty answer'}. ${SIGN_IN_AGAIN}</div>`;
-    return `<div class="notice bad"><b>Drive did not answer</b>${lead}: ${escapeHtml(msg)}</div>`;
+    return failure(e, lead || ', so this is not an empty answer', `<div class="notice bad"><b>Drive did not answer</b>${lead}: ${escapeHtml((e && e.message) || String(e))}</div>`);
   }
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('.reauth');
@@ -415,7 +418,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
     try {
       res = await gateway.kg.ask({ question: q, scope: 'files' });
     } catch (e) {
-      if (mine === askSeq) box.innerHTML = `<div class="notice bad"><b>The question was not answered</b>, so this is not a "no": ${escapeHtml(e.message)}</div>`;
+      if (mine === askSeq) box.innerHTML = failure(e, ', so this is not a "no"', `<div class="notice bad"><b>The question was not answered</b>, so this is not a "no": ${escapeHtml(e.message)}</div>`);
       return;
     }
     if (mine !== askSeq) return;
@@ -935,9 +938,8 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       if (e.key === 'Enter' && q) runAnswer(q, ++askSeq);
     });
     const input = document.getElementById('q');
-    let t = null;
-    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => runSearch(input.value.trim()), 350); });
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(t); runSearch(input.value.trim()); } });
+    input.addEventListener('input', () => { clearTimeout(typed); typed = setTimeout(() => runSearch(input.value.trim()), 350); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(typed); runSearch(input.value.trim()); } });
     input.focus();
     paintSaved();
     if (lastResults) {
@@ -986,8 +988,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
         if (mine === searchSeq) list.innerHTML = driveFailure(e);
       }
     };
-    let t = null;
-    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(go, 350); });
+    input.addEventListener('input', () => { clearTimeout(typed); typed = setTimeout(go, 350); });
     input.focus();
   }
 
@@ -1624,10 +1625,13 @@ ${text.slice(0, 60000)}`;
         let agreement = null;
         try { agreement = await readAgreement(f, res.text); } catch (_) { /* the file is indexed either way */ }
         await loadHeld();
+        if (!el.isConnected) return;   // another file is open now
         el.innerHTML = `<span class="tag">indexed, current</span> <span class="meta">${((performance.now() - t0) / 1000).toFixed(1)} s${agreement && agreement.isAgreement ? ' · read as an agreement' : ''}</span>`;
         paintClauses(f, previewSeq);
       } catch (e) {
-        el.innerHTML = `<span style="color:var(--bad)">Not indexed: ${escapeHtml(e.message)}</span>`;
+        if (!el.isConnected) return;
+        paintState(f, readable, held);
+        el.insertAdjacentHTML('beforeend', failure(e, ', so this file was not indexed', ` <span style="color:var(--bad)">Not indexed: ${escapeHtml(e.message)}</span>`));
       }
     });
   }
@@ -1663,6 +1667,7 @@ ${text.slice(0, 60000)}`;
   /* ---------- navigation ---------- */
   function show(name) {
     current = name;
+    clearTimeout(typed);
     document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.view === name || (name === 'folder' && b.dataset.view === 'folders') ? 'page' : 'false'));
     if (searchAbort && name !== 'search') { searchAbort.abort(); searchAbort = null; }
     if (name === 'search') return paintSearch();

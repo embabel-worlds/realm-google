@@ -105,6 +105,7 @@ function driveList(q, fields) {
   return { files: out.map((f) => ({ ...f, mimeType: f.mimeType || FOLDER })) };
 }
 
+const askAnswer = { rows: [{ title: files.tomasC.name, counterparty: 'Tomas Varga', effectiveDate: '2026-06-01' }], warnings: [], cypher: 'MATCH (a:DriveAgreement) …' };
 const tools = {
   drive_files_get: (a) => {
     if (driveRefused) throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files/' + a.fileId + ': Invalid Credentials');
@@ -130,7 +131,7 @@ const tools = {
   drive_files_export: (a) => (a.fileId === 'plan' ? 'Intro.\nThe pricing plan sets the price at 500 dollars per unit per month.\nMore.' : 'text'),
   ingest_status: (a) => (a.uri === 'folder://samples/contracts/Dana.docx' ? { exists: true, sourceModifiedAt: '2026-01-10T00:00:00Z' } : { exists: false }),
   ingest_document: () => ({ status: 'ingested', text: 'x'.repeat(10) }),
-  kg_ask: () => ({ rows: [{ title: files.tomasC.name, counterparty: 'Tomas Varga', effectiveDate: '2026-06-01' }], warnings: [], cypher: 'MATCH (a:DriveAgreement) …' }),
+  kg_ask: () => { if (driveRefused) throw new Error('SOURCE_UNAVAILABLE: this could not be answered, because a source it reads did not answer (' + AUTH_EXPIRED.split('Unavailable: ')[1] + ')'); return askAnswer; },
   ai_complete: () => ({ text: 'The most recent contract with Tomas Varga is the Contractor Services Agreement of 1 June 2026.', truncated: false }),
   ai_classify: (a) => [{ index: 0, category: /notes/.test(a.items[0]) ? 'topic' : 'question', reason: 'stub' }],
   repository_create_entry: () => ({ id: 'e1' }),
@@ -514,6 +515,57 @@ check('a file Google refuses to give offers the sign-in in its preview', (await 
 await page.click('nav button[data-view="people"]');
 await page.waitForSelector('main .reauth', { timeout: 5000 }).catch(() => {});
 check('the People page offers the sign-in too', (await page.locator('main .reauth').count()) === 1, await page.locator('main').innerText());
+
+/* Indexing one file, refused: the sign-in and the button both stay, and the file opened meanwhile is left alone. */
+driveRefused = false;
+await page.click('nav button[data-view="recent"]');
+await page.locator('#list .row', { hasText: 'Pricing plan' }).click();
+await page.waitForSelector('#indexOne', { timeout: 5000 });
+driveRefused = true;
+const exported = tools.drive_files_export;
+tools.drive_files_export = () => { throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files/plan/export: Invalid Credentials'); };
+await page.click('#indexOne');
+await page.waitForFunction(() => /not indexed\.|Not indexed/.test(document.getElementById('pstate').textContent), null, { timeout: 5000 }).catch(() => {});
+const refusedIndex = await page.locator('#pstate').innerText();
+check('indexing a file Google refuses offers the sign-in, and can be pressed again', (await page.locator('#pstate .reauth').count()) === 1 && (await page.locator('#indexOne:enabled').count()) === 1 && !/HTTP/.test(refusedIndex), refusedIndex);
+tools.drive_files_export = exported;
+driveRefused = false;
+for (const [how, fails] of [['done', false], ['failed', true]]) {
+  await page.locator('#list .row', { hasText: 'Pricing plan' }).click();
+  await page.waitForSelector('#indexOne', { timeout: 5000 });
+  release = hold('ingest_document');
+  const store = tools.ingest_document;
+  if (fails) tools.ingest_document = () => { throw new Error('the store is full'); };
+  await page.click('#indexOne');
+  await page.click('nav button[data-view="agreements"]');
+  await page.locator('#aall .row', { hasText: 'Advisor' }).click();
+  await page.waitForFunction(() => /indexed/.test(document.getElementById('pstate')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  const [state, asked] = [await page.locator('#pstate').innerText(), viewArgs.length];
+  release();
+  await page.waitForTimeout(500);
+  check(`a file opened while another is indexed keeps its own state and clauses (${how})`, (await page.locator('#pstate').innerText()) === state && viewArgs.length === asked && (await page.locator('#pclauses .clause').count()) === 0, await page.locator('#preview').innerText());
+  tools.ingest_document = store;
+  await page.click('nav button[data-view="recent"]');
+}
+driveRefused = true;
+await page.click('nav button[data-view="search"]');
+if (!(await page.locator('#ask').isVisible())) await page.click('#askBox summary');
+await page.fill('#ask', 'which leases end this year?'); await page.press('#ask', 'Enter');
+await page.waitForSelector('#answer .notice.bad', { timeout: 5000 }).catch(() => {});
+check('a question Google was refused for offers the sign-in', (await page.locator('#answer .reauth').count()) === 1 && /not a "no"/.test(await page.locator('#answer').innerText()), await page.locator('#answer').innerText());
+driveRefused = false;
+/* Left within a moment of typing: the search still waiting to start is dropped, and the page opened next still loads. */
+for (const [from, box] of [['search', '#q'], ['folders', '#fq']]) {
+  await page.click(`nav button[data-view="${from}"]`);
+  await page.waitForSelector(box);
+  slowViews = true;
+  await page.fill(box, 'contracts');
+  await page.click('nav button[data-view="recent"]');
+  await page.waitForTimeout(1200);
+  slowViews = false;
+  check(`leaving ${from} right after typing does not stop the next page loading`, /^Pricing plan$/.test((await page.locator('#list .row .title').allInnerTexts()).join()), await page.locator('main').innerText());
+}
+driveRefused = true;
 
 /* This world's own session ended: signing in to Google would not help. */
 sessionEnded = true;
