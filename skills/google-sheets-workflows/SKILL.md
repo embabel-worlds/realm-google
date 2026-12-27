@@ -262,6 +262,6 @@ await gateway.sheets.spreadsheetsBatchUpdate({
   100-row sheet errors. Either resize first via `spreadsheetsBatchUpdate`
   → `appendDimension`, or just use `values_append`.
 - **Quota:** ~100 read or write requests per 100 seconds per user.
-  Batch reads with `values_batchGet`, writes with `values_batchUpdate`,
-  structural changes by stuffing many `requests` into one
-  `spreadsheetsBatchUpdate`. Don't loop one cell at a time.
+  A read takes one range, so read one wide range rather than many small
+  ones. Batch writes with `values_batchUpdate`, structural changes by
+  stuffing many `requests` into one `spreadsheetsBatchUpdate`. Don't loop one cell at a time.

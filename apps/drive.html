@@ -228,7 +228,11 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
      for it to say otherwise: wherever a call is refused it offers the sign-in, which comes back
      to this page. */
   /* The gateway's own 401 is this world's session, which signing in to Google does not mend. */
-  const AUTH_REFUSED = /AUTH_EXPIRED|AUTHORIZATION_REQUIRED|HTTP 401(?! — session expired)|UNAUTHENTICATED/;
+  const AUTH_REFUSED = /AUTH_EXPIRED|AUTHORIZATION_REQUIRED|HTTP 401(?! — session expired)|UNAUTHENTICATED/i;
+  /* The Worlds desktop shows this page in a frame. Google's sign-in refuses to open in one, so there it opens in a
+     tab, and without returnTo: the desktop hands a sign-in to the browser only when its address has no query. */
+  const FRAMED = window.top !== window;
+  const SIGN_IN_URL = '/api/v1/auth/oauth2/authorize/' + GOOGLE + (FRAMED ? '' : '?returnTo=' + encodeURIComponent(location.pathname));
   const SIGN_IN_AGAIN = '<button class="btn reauth">Sign in to Google again</button>';
   function driveFailure(e, lead = '') {
     const msg = (e && e.message) || String(e);
@@ -238,15 +242,14 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('.reauth');
     if (!b) return;
-    const signIn = '/api/v1/auth/oauth2/authorize/' + GOOGLE + '?returnTo=' + encodeURIComponent(location.pathname);
-    /* In a window of the Worlds desktop this page is framed, and Google's sign-in refuses to open in a frame. */
-    if (window.top !== window) {
-      window.open(signIn, '_blank');
-      b.outerHTML = '<span>Sign in in the new tab, then try again here.</span>';
+    if (FRAMED) {
+      if (window.open(SIGN_IN_URL, '_blank')) b.outerHTML = '<span>Finish signing in to Google in the new tab, then try again here.</span>';
+      else b.textContent = 'The new tab was blocked. Allow pop-ups, then press again';
       return;
     }
-    b.disabled = true; b.textContent = 'Opening Google…';
-    location.href = signIn;
+    /* Still a working button: Back from Google shows this page again as it was left. */
+    b.textContent = 'Opening Google…';
+    location.href = SIGN_IN_URL;
   });
 
   async function getJson(url, init) {
@@ -273,7 +276,7 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
     const b = document.getElementById('signin');
     if (!b) return;
     b.addEventListener('click', () => {
-      window.open('/api/v1/auth/oauth2/authorize/' + GOOGLE + '?returnTo=' + encodeURIComponent(location.pathname), '_blank');
+      window.open(SIGN_IN_URL, '_blank');
       document.getElementById('signwait').textContent = 'Waiting for Google…';
       const t = setInterval(async () => {
         const s = await googleStatus();

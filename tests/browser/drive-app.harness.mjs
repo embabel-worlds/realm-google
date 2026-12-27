@@ -28,6 +28,7 @@ const files = {
   tomasC: { id: 'tomasC', name: 'Tomas Contractor Services Agreement_01June2026.docx', mimeType: DOCX, modifiedTime: '2026-06-01T10:00:00Z', size: '51000', parents: ['executed'], owners: [{ displayName: 'Casey Holt', emailAddress: 'casey@larkspur.example' }], ownedByMe: false, md5Checksum: 'bbb' },
   plan: { id: 'plan', name: 'Pricing plan', mimeType: DOC, modifiedTime: '2026-12-01T10:00:00Z', parents: ['root'], owners: [{ displayName: 'Morgan Reyes' }], ownedByMe: true },
   sales: { id: 'sales', name: 'Sales', mimeType: SHEET, modifiedTime: '2026-12-02T10:00:00Z', parents: ['root'], owners: [{ displayName: 'Morgan Reyes' }], ownedByMe: true },
+  todo: { id: 'todo', name: 'Todo.txt', mimeType: 'text/plain', modifiedTime: '2026-12-03T10:00:00Z', parents: ['root'], owners: [{ displayName: 'Morgan Reyes' }], ownedByMe: true },
   dup1: { id: 'dup1', name: 'scan.pdf', mimeType: 'application/pdf', modifiedTime: '2026-01-01T00:00:00Z', size: '2000000', quotaBytesUsed: '2000000', parents: ['root'], owners: [{ displayName: 'Morgan Reyes' }], ownedByMe: true, md5Checksum: 'zzz' },
   jamesA: { id: 'jamesA', name: 'Board pack.pdf', mimeType: 'application/pdf', modifiedTime: '2026-11-01T00:00:00Z', size: '1000', parents: ['root'], owners: [{ displayName: 'James', emailAddress: 'james@acme.example' }], ownedByMe: false, md5Checksum: 'j1' },
   jamesB: { id: 'jamesB', name: 'Roadmap.pdf', mimeType: 'application/pdf', modifiedTime: '2026-11-02T00:00:00Z', size: '1000', parents: ['root'], owners: [{ displayName: 'James', emailAddress: 'james.k@beta.example' }], ownedByMe: false, md5Checksum: 'j2' },
@@ -50,19 +51,21 @@ const IGOR_NEIGHBOURS = [
 const IGOR = { uri: 'drive://igor', store: 'drive', fileId: 'igor', title: 'Igor Contractor Services Agreement_01June2026.docx', kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: '2026-06-01T10:00:00Z', parentId: 'executed', rank: 1 };
 /* Found only by meaning, and faintly, with every word of the search in its name. */
 const BUDGET = { uri: 'folder://samples/notes/R&D amp budget.txt', store: 'folder', path: 'samples/notes/R&D amp budget.txt', title: 'R&D amp budget.txt', snippet: 'R&D spends on amp ratings', score: 0.55, rank: 1 };
+/* A Mac names a file with a letter and its accent apart. */
+const RESUME = { uri: 'folder://samples/notes/resume.txt', store: 'folder', path: 'samples/notes/resume.txt', title: 'R\u00e9sum\u00e9.txt'.normalize('NFD'), snippet: 'Work history', score: 0.55, rank: 1 };
 const AUTH_EXPIRED = "PRODUCER_ERROR: A required data source refused the connection. Unavailable: producer 'driveFiles' (fileslist) failed: AUTH_EXPIRED.";
 /* The same refusal as Worlds words it when it fails the whole view. */
 const VIEW_REFUSED = "A required data source refused the connection, so this could not be answered. Reconnect the integration, then ask again. Unavailable: producer 'driveFiles' (fileslist) failed: AUTH_EXPIRED.";
 const viewArgs = [];
 
 const views = {
-  FileSearch: (a) => (/igor/.test(a.q || '') ? IGOR_NEIGHBOURS : /expired/.test(a.q || '') ? [] : /amp budget/.test(a.q || '') ? [BUDGET] : /context layer/.test(a.q || '') ? [GARDEN] : [
+  FileSearch: (a) => (/igor/.test(a.q || '') ? IGOR_NEIGHBOURS : /expired/.test(a.q || '') ? [] : /amp budget/.test(a.q || '') ? [BUDGET] : /r\u00e9sum\u00e9/.test(a.q || '') ? [RESUME] : /indexdown/.test(a.q || '') ? { error: { code: 'FAILED', message: 'the index is down' } } : /context layer/.test(a.q || '') ? [GARDEN] : [
     { uri: 'drive://tomasA', store: 'drive', fileId: 'tomasA', title: files.tomasA.name, snippet: 'The Advisor shall not compete with the Company for 12 months', score: 0.82, rank: 1 },
     { uri: 'folder://samples/contracts/Dana.docx', store: 'folder', path: 'samples/contracts/Dana.docx', title: 'Dana.docx', snippet: 'will not work for a direct competitor for 6 months', score: 0.7, rank: 2 },
     GARDEN,
   ]),
   FileSearchWords: () => [],
-  FileSearchLive: (a) => (a.q === 'igor' ? [IGOR] : /expired/.test(a.q || '') ? { rows: [], warnings: [AUTH_EXPIRED] } : /revoked/.test(a.q || '') ? { error: { code: 'SOURCE_UNAVAILABLE', message: VIEW_REFUSED } } : /context layer|amp budget/.test(a.q || '') ? [] : [
+  FileSearchLive: (a) => (a.q === 'igor' ? [IGOR] : /expired/.test(a.q || '') ? { rows: [], warnings: [AUTH_EXPIRED] } : /revoked/.test(a.q || '') ? { error: { code: 'SOURCE_UNAVAILABLE', message: VIEW_REFUSED } } : /context layer|amp budget|r\u00e9sum\u00e9/.test(a.q || '') ? [] : [
     { uri: 'drive://plan', store: 'drive', fileId: 'plan', title: 'Pricing plan', kind: 'doc', mimeType: DOC, owner: 'Morgan Reyes', mine: true, modifiedAt: files.plan.modifiedTime, parentId: 'root', rank: 1 },
     { uri: 'drive://tomasC', store: 'drive', fileId: 'tomasC', title: files.tomasC.name, kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: files.tomasC.modifiedTime, sizeBytes: 51000, parentId: 'executed', rank: 2 },
     { uri: 'folder://samples/notes/Pricing thoughts.md', store: 'folder', path: 'samples/notes/Pricing thoughts.md', title: 'Pricing thoughts.md', ext: 'md', lines: 'We think USD 500 per server per month', rank: 3 },
@@ -105,12 +108,14 @@ function driveList(q, fields) {
 const tools = {
   drive_files_get: (a) => {
     if (driveRefused) throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files/' + a.fileId + ': Invalid Credentials');
+    if (a.alt === 'media' && a.fileId === 'todo') return 'Buy stamps';
     if (a.alt === 'media') return { contentType: 'application/pdf', bytes: 3, encoding: 'base64', base64: 'JVBE' };
     const f = byId[a.fileId];
     if (!f) throw new Error('not found');
     return { ...f, mimeType: f.mimeType || FOLDER, webViewLink: 'https://drive.google.com/open?id=' + f.id };
   },
   drive_files_list: (a) => {
+    if (disconnected) throw new Error("authorization_required: the 'google-workspace' service isn't connected, so this call can't run.");
     if (driveRefused) throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files: Invalid Credentials');
     return driveList(a.q, a.fields);
   },
@@ -144,6 +149,14 @@ let slowIngest = false;
 let slowViews = false;
 let driveRefused = false;
 let sessionEnded = false;
+let disconnected = false;
+/* Calls to a tool wait while it is held, so two runs can be made to overlap. */
+const holds = {};
+function hold(name) {
+  let free;
+  holds[name] = new Promise((res) => { free = res; });
+  return () => { delete holds[name]; free(); };
+}
 
 await page.route('**/api/v1/auth/oauth2/providers', (r) => r.fulfill({ json: [{ name: 'google-workspace', status: 'connected', accounts: [{ accountId: '1', displayName: 'morgan@larkspur.example' }] }] }));
 await page.route('**/api/v1/documents?tag=file', (r) => r.fulfill({ json: { documents: [{ uri: 'drive://tomasA', title: files.tomasA.name, sourceModifiedAt: files.tomasA.modifiedTime, ingestedAt: '2026-12-05T00:00:00Z', chunks: 9 }], totalChunks: 9 } }));
@@ -169,6 +182,7 @@ await page.route(/\/api\/v1\/tools\/([^/?]+)$/, async (r) => {
   const f = tools[name];
   if (!f) return r.fulfill({ status: 404, body: 'no stub for ' + name });
   if ((name === 'ingest_document' || name === 'ingest_status') && slowIngest) await new Promise((res) => setTimeout(res, 1500));
+  await holds[name];
   if (sessionEnded) return r.fulfill({ status: 401, body: '' });
   try { return r.fulfill({ json: { result: f(JSON.parse(r.request().postData() || '{}')) } }); } catch (e) { return r.fulfill({ status: 500, body: e.message }); }
 });
@@ -337,6 +351,19 @@ const budget = await page.locator('#resultList .row').allInnerTexts();
 check('a file named for the words is listed once, not folded, when only its meaning was found', budget.length === 1 && /name matches/.test(budget[0]) && (await page.locator('.weaktoggle').count()) === 0, budget.join(' || '));
 check('marking a word leaves an "&" in the passage whole', /R&D spends on amp ratings/.test(budget[0]), budget[0]);
 
+await wordsFor('r\u00e9sum\u00e9');
+check('an accented name matches however its accents are stored', /name matches/.test(await page.locator('#resultList').innerText()), await page.locator('#resultList').innerText());
+
+/* Left before its answer came: the search before it is still there on return, with no failure made of the leaving. */
+await wordsFor('igor');
+slowViews = true;
+await page.fill('#q', 'pricing tomas'); await page.press('#q', 'Enter');
+await page.click('nav button[data-view="index"]');
+await page.waitForTimeout(1000);
+slowViews = false;
+await page.click('nav button[data-view="search"]');
+check('leaving during a search keeps the results before it', /Igor Contractor/.test(await page.locator('#results').innerText()) && !/Not every lane/.test(await page.locator('#results').innerText()), (await page.locator('#results').innerText()).slice(0, 200));
+
 /* Cleared before its answer came: the late answer is not painted under an empty box. */
 slowViews = true;
 await page.fill('#q', 'pricing tomas'); await page.press('#q', 'Enter');
@@ -359,6 +386,11 @@ await page.fill('#q', 'revoked lease'); await page.press('#q', 'Enter');
 await page.waitForFunction(() => /revoked lease/.test(document.getElementById('results')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
 check('a view that failed for it offers the sign-in, beside what the index found', (await page.locator('#results .reauth').count()) === 1 && (await page.locator('#resultList .row').count()) > 0,
   (await page.locator('#results').innerText()).slice(0, 300));
+
+await page.fill('#q', 'indexdown revoked'); await page.press('#q', 'Enter');
+await page.waitForFunction(() => /indexdown/.test(document.getElementById('results')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+const bothText = await page.locator('#results').innerText();
+check('an index failure is said even when Google refused too', /sign in again/.test(bothText) && /Not every lane answered/.test(bothText) && /the index is down/.test(bothText) && !/AUTH_EXPIRED/.test(bothText), bothText.slice(0, 300));
 
 /* Opening the app indexed the recent working set on its own. */
 check('the recent Drive is indexed without asking', toolArgs.some((t) => t.name === 'drive_files_list' && /viewedByMeTime/.test(t.args.q || '')),
@@ -394,6 +426,10 @@ const sheetStored = toolArgs.find((t) => t.name === 'ingest_document' && t.args.
 check('a Sheet is indexed with every visible tab', sheetStored?.args.content === "# Sales\n\n## Q1\n\n| Region | Sales |\n| --- | --- |\n| North | 10 |\n\n## Tom's\n\n| Region | Sales |\n| --- | --- |\n| South | 7 |",
   JSON.stringify(sheetStored?.args.content));
 
+const todoStored = toolArgs.find((t) => t.name === 'ingest_document' && t.args.uri === 'drive://todo');
+check('a text file is downloaded as it is, from a shared drive too', todoStored?.args.content === 'Buy stamps'
+  && toolArgs.some((t) => t.name === 'drive_files_get' && t.args.fileId === 'todo' && t.args.alt === 'media' && t.args.supportsAllDrives === true), JSON.stringify(todoStored?.args));
+
 /* The run on opening: once in 12 hours from this browser, and again soon when Google refused it. */
 const HOUR = 3600 * 1000;
 const syncedAt = () => page.evaluate(() => Number(localStorage.getItem('drive.autoSyncAt')));
@@ -418,7 +454,44 @@ await page.waitForSelector('#q', { timeout: 20000 });
 toolArgs.length = 0;
 await page.waitForTimeout(1000);
 check('a sync cut short by closing the page runs again at the next visit', toolArgs.length > 0, String(await syncedAt()));
+
+/* Two runs at once: the later one has the strip, and the run on opening it replaced is made up for at the next visit. */
+const stripText = () => page.locator('#runbar').innerText();
+const stripSays = (re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById('runbar').textContent), re.source, { timeout: 10000 }).catch(() => {});
+let release = hold('ingest_status');
+await reopened(13);
+await page.click('#runbar');
+await page.click('#stopRun');
+release();
+await stripSays(/Indexing stopped/);
+check('a sync the person stopped waits its 12 hours', /Indexing stopped/.test(await stripText()) && (await syncedAt()) > 0, await stripText());
+release = hold('ingest_status');
+await reopened(13);
+await page.click('#runbar');
+await page.click('#sync');
+release();
+await stripSays(/Indexing done/);
+await page.waitForTimeout(300);
+const after = await page.locator('#prog').innerText();
+check('a sync by hand takes over from the one on opening', /Indexing done/.test(await stripText()) && !/started on its own/.test(after) && /Done:/.test(after) && (await syncedAt()) === 0, after.slice(0, 200));
+const releaseList = hold('drive_files_list');
+await reopened(13);
+await page.click('nav button[data-view="index"]');
+await page.locator('#localFolders [data-lp="samples/contracts"]').click();
+release = hold('ingest_status');
+await page.click('#indexLocal');
 driveRefused = true;
+releaseList();
+await page.waitForFunction(() => !localStorage.getItem('drive.autoSyncAt'), null, { timeout: 5000 }).catch(() => {});
+check('a sync refused after another run began leaves that run on the strip', /Indexing…/.test(await stripText()) && /of 1/.test(await stripText()) && (await syncedAt()) === 0, await stripText());
+driveRefused = false;
+await page.click('#runbar');
+await page.waitForFunction(() => /Drive files you used/.test(document.getElementById('coverage').textContent), null, { timeout: 5000 }).catch(() => {});
+check('and that run still counts as going', /Drive files you used/.test(await page.locator('#coverage').innerText()) && !/Sync reads the rest/.test(await page.locator('#coverage').innerText()), await page.locator('#coverage').innerText());
+driveRefused = true;
+release();
+await stripSays(/Indexing done/);
+check('and that run finishes', /Indexing done/.test(await stripText()) && /1 of 1/.test(await stripText()), await stripText());
 const triedRefused = await reopened(13);
 const strip = await page.locator('#runbar').innerText();
 check('a sync Google refused is not called done', /Nothing was indexed/.test(strip) && /sign in again/.test(strip) && !/done|0 of/i.test(strip), strip);
@@ -445,7 +518,20 @@ await page.click('nav button[data-view="search"]');
 await page.click('nav button[data-view="storage"]');
 await page.waitForSelector('main .reauth', { timeout: 10000 }).catch(() => {});
 check('a page Google answers with 401 offers the sign-in too', (await page.locator('main .reauth').count()) >= 1, (await page.locator('main').innerText()).slice(0, 200));
+driveRefused = false; disconnected = true;
+await page.click('nav button[data-view="search"]');
+await page.click('nav button[data-view="storage"]');
+await page.waitForSelector('#large .notice', { timeout: 10000 }).catch(() => {});
+check('an account disconnected in Settings offers the sign-in', (await page.locator('main .reauth').count()) === 1, await page.locator('#large').innerText());
+disconnected = false; driveRefused = true;
 let signIn = '';
+/* A press that leads nowhere leaves the page as Back from Google does. */
+let presses = 0;
+const nowhere = (r) => { presses++; return r.fulfill({ status: 204 }); };
+await page.route('**/api/v1/auth/oauth2/authorize/**', nowhere);
+for (const n of [1, 2]) { await page.locator('main .reauth').first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(300); }
+check('the sign-in can be pressed again after coming back without it', presses === 2, String(presses));
+await page.unroute('**/api/v1/auth/oauth2/authorize/**', nowhere);
 await page.route('**/api/v1/auth/oauth2/authorize/**', (r) => { signIn = r.request().url(); return r.fulfill({ contentType: 'text/html', body: 'Google' }); });
 await page.locator('main .reauth').first().click();
 await page.waitForURL('**/authorize/**', { timeout: 10000 }).catch(() => {});
@@ -457,13 +543,39 @@ await page.context().route('**/api/v1/auth/oauth2/authorize/**', (r) => r.fulfil
 await page.goto(new URL('/framed', APP).href);
 const frame = page.frameLocator('iframe');
 await frame.locator('nav button[data-view="storage"]').click();
+const inFrame = page.frames().find((f) => f.url().endsWith(new URL(APP).pathname));
+await inFrame.evaluate(() => { window.realOpen = window.open; window.open = () => null; });
+await frame.locator('main .reauth').click();
+check('a blocked tab is said, and the sign-in stays', /blocked/.test(await frame.locator('main .reauth').innerText()));
+await inFrame.evaluate(() => { window.open = window.realOpen; });
 const popup = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
 await frame.locator('main .reauth').click();
 const tab = await popup;
-check('in a frame the sign-in opens in a tab, and the page stays', /\/authorize\/google-workspace\?returnTo=/.test(tab?.url() || '') && /in the new tab/.test(await frame.locator('#large').innerText()), tab?.url());
+check('in a frame the sign-in opens in a tab, and the page stays', /\/authorize\/google-workspace$/.test(tab?.url() || '') && /in the new tab/.test(await frame.locator('#large').innerText()), tab?.url());
 await tab?.close();
+const notYet = (r) => r.fulfill({ json: [{ name: 'google-workspace', status: 'ready', accounts: [] }] });
+await page.route('**/api/v1/auth/oauth2/providers', notYet);
+await page.goto(new URL('/framed', APP).href);
+const firstPopup = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
+await frame.locator('#signin').click();
+const firstTab = await firstPopup;
+await firstTab?.waitForLoadState().catch(() => {});
+check('the first sign-in in a frame opens the same address', /\/authorize\/google-workspace$/.test(firstTab?.url() || ''), firstTab?.url());
+await firstTab?.close();
+await page.unroute('**/api/v1/auth/oauth2/providers', notYet);
 driveRefused = false;
 check('a sync Google refused is tried again after the sign-in', triedRefused && (await reopened()));
+
+/* A window of the desktop is closed by taking its frame away. */
+release = hold('ingest_status');
+await page.evaluate(() => localStorage.removeItem('drive.autoSyncAt'));
+await page.goto(new URL('/framed', APP).href);
+await frame.locator('#runbar .rmeta').waitFor({ timeout: 10000 }).catch(() => {});
+const syncing = await syncedAt();
+await page.evaluate(() => document.querySelector('iframe').remove());
+check('closing its window during a sync leaves it for the next visit', syncing > 0 && (await syncedAt()) === 0, String(syncing));
+release();
+await reopened();
 
 /* Badge, errors */
 const badge = await page.locator('#embabel-badge').boundingBox();
