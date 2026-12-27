@@ -13,8 +13,8 @@ import type {
   EditOp,
   InlineFormat,
   ParagraphStyle,
-} from "../types/edit-op";
-import { buildOutline, findSpan, paragraphText, spanText } from "./outline";
+} from "../types/edit-op.ts";
+import { buildOutline, findSpan, paragraphText, spanText } from "./outline.ts";
 
 export interface TranslatedRequest {
   /** Where this request lands in the doc — used for back-to-front sort. */

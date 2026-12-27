@@ -8,7 +8,7 @@
  * about. Everything else is still searchable live through Drive's own full-text search.
  */
 import type { Drive_File, GatewayContext } from "../../.embabel/gateway";
-import { MIME, TEXT_MIME_CLAUSE, fileMeta, indexability, kindOf, render } from "./drive-text";
+import { MIME, TEXT_MIME_CLAUSE, fileMeta, indexability, kindOf, render } from "./drive-text.ts";
 
 /** The host's source-neutral ingest surface; the generated gateway types do not include it. */
 export interface IngestSurface {

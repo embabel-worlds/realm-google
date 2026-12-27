@@ -13,9 +13,12 @@
  * their headings, each Sheet tab is a section, Slides are read as text; PDF, Word, Excel and
  * PowerPoint files are not readable yet and are reported as such, never indexed as junk.
  */
-import { folderFiles, indexMany, indexOne, list, stateOf, workingSetQuery } from "../lib/drive-index";
-import type { Ctx, FileOutcome, RunSummary, StateOfFile } from "../lib/drive-index";
-import { fileMeta, kindOf, render } from "../lib/drive-text";
+import { folderFiles, indexMany, indexOne, list, stateOf, workingSetQuery } from "./lib/drive-index.ts";
+import type { Ctx, FileOutcome, RunSummary, StateOfFile } from "./lib/drive-index.ts";
+import { fileMeta, kindOf, render } from "./lib/drive-text.ts";
+
+/** What the host hands a function beside its input: the world's gateway. */
+interface Call { gateway: Ctx }
 
 /** Exports per call: a run that meets more changed files says how many it left for the next. */
 const BUDGET = 40;
@@ -27,7 +30,7 @@ const BUDGET = 40;
  * are exported and indexed, at most 40 per call, the rest counted in `deferred` for the next call.
  * Safe to run any time and as often as wanted. Returns counts and the files indexed or failed.
  */
-export async function sync(ctx: Ctx, args: { days?: number; limit?: number } = {}): Promise<RunSummary> {
+export async function sync(args: { days?: number; limit?: number } = {}, { gateway: ctx }: Call): Promise<RunSummary> {
   const days = clamp(args.days ?? 30, 1, 365);
   const limit = clamp(args.limit ?? 300, 1, 2000);
   return indexMany(ctx, await list(ctx, workingSetQuery(days), limit), BUDGET);
@@ -39,7 +42,7 @@ export async function sync(ctx: Ctx, args: { days?: number; limit?: number } = {
  * At most `limit` files (default 200), at most 40 exported per call; call again for `deferred`.
  * `force` re-exports files whose held version is current.
  */
-export async function indexFolder(ctx: Ctx, args: { folderId: string; depth?: number; limit?: number; force?: boolean }): Promise<RunSummary> {
+export async function indexFolder(args: { folderId: string; depth?: number; limit?: number; force?: boolean }, { gateway: ctx }: Call): Promise<RunSummary> {
   if (!args?.folderId) throw new Error("folderId is required: the id of a GoogleDriveFile whose kind is 'folder'");
   const files = await folderFiles(ctx, args.folderId, clamp(args.depth ?? 1, 0, 3), clamp(args.limit ?? 200, 1, 1000));
   return indexMany(ctx, files, BUDGET, args.force === true);
@@ -50,7 +53,7 @@ export async function indexFolder(ctx: Ctx, args: { folderId: string; depth?: nu
  * version is Drive's current one is left as it is ('fresh') unless `force`. Each file's outcome:
  * indexed, fresh, unreadable (with why), trashed or failed (with Drive's or the store's message).
  */
-export async function indexFiles(ctx: Ctx, args: { fileIds: string[]; force?: boolean }): Promise<FileOutcome[]> {
+export async function indexFiles(args: { fileIds: string[]; force?: boolean }, { gateway: ctx }: Call): Promise<FileOutcome[]> {
   const ids = [...new Set((args?.fileIds ?? []).filter(Boolean))];
   if (ids.length === 0) throw new Error("fileIds is required: one or more GoogleDriveFile ids");
   if (ids.length > BUDGET) throw new Error(`at most ${BUDGET} files per call; ${ids.length} were given`);
@@ -64,7 +67,7 @@ export async function indexFiles(ctx: Ctx, args: { fileIds: string[]; force?: bo
  * (changed in Drive since), 'never', or 'unreadable' with the reason. With the held and live
  * versions, so a stale answer can say how old it is.
  */
-export async function status(ctx: Ctx, args: { fileIds: string[] }): Promise<StateOfFile[]> {
+export async function status(args: { fileIds: string[] }, { gateway: ctx }: Call): Promise<StateOfFile[]> {
   const ids = [...new Set((args?.fileIds ?? []).filter(Boolean))];
   if (ids.length > 100) throw new Error(`at most 100 files per call; ${ids.length} were given`);
   const out: StateOfFile[] = [];
@@ -78,7 +81,7 @@ export async function status(ctx: Ctx, args: { fileIds: string[] }): Promise<Sta
  * 400000); `truncated` says when more exists. Throws, naming the file, for a kind that cannot be
  * read (PDF, Word, images, folders).
  */
-export async function read(ctx: Ctx, args: { fileId: string; maxChars?: number }): Promise<{ fileId: string; title: string; kind: string; version?: string; markdown: string; chars: number; truncated: boolean }> {
+export async function read(args: { fileId: string; maxChars?: number }, { gateway: ctx }: Call): Promise<{ fileId: string; title: string; kind: string; version?: string; markdown: string; chars: number; truncated: boolean }> {
   if (!args?.fileId) throw new Error("fileId is required");
   const max = clamp(args.maxChars ?? 20_000, 1, 400_000);
   const meta = await fileMeta(ctx, args.fileId);
@@ -100,7 +103,7 @@ function clamp(n: number, lo: number, hi: number): number {
 }
 
 /** Diagnostic: tries each host call the indexer makes and reports what each answered. Temporary. */
-export async function probe(ctx: Ctx, args: { fileId?: string } = {}): Promise<Record<string, string>> {
+export async function probe(args: { fileId?: string } = {}, { gateway: ctx }: Call): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const step = async (name: string, f: () => Promise<unknown>) => {
     try {

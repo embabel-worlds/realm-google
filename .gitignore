@@ -1,4 +1,5 @@
 node_modules/
-# dist/ is tracked: the host runs what the realm ships and never builds it.
+# Built from wasm/handlers.ts when the realm is installed. dist/manifest.json is tracked.
+dist/handlers.wasm*
 *.tsbuildinfo
 .DS_Store
