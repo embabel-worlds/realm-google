@@ -1,5 +1,5 @@
 /**
- * Read-side tests: getOutline, readSection, findInDocument.
+ * Read-side tests: getOutline, buildOutline, readSection, findInDocument.
  */
 import { describe, it, expect, vi } from "vitest";
 import type { WorkspaceTools } from "../.embabel/gateway";
@@ -8,6 +8,7 @@ import {
   getOutline,
   readSection,
 } from "../wasm/docs-editor";
+import { buildOutline } from "../wasm/lib/outline";
 import { buildDoc } from "./fixtures";
 
 function gatewayWithDoc(doc: ReturnType<typeof buildDoc>) {
@@ -41,6 +42,18 @@ describe("getOutline", () => {
     const gateway = gatewayWithDoc(doc);
     const outline = await getOutline({ documentId: "abc" }, { gateway });
     expect(outline.spans).toEqual([]);
+  });
+});
+
+describe("buildOutline", () => {
+  it("reads one document once, and every other document afresh whatever its revision", () => {
+    const doc = buildDoc([{ style: "HEADING_1", text: "Before" }]);
+    const changed = buildDoc([{ style: "HEADING_2", text: "After" }]);
+    const outline = buildOutline(doc);
+    expect(changed.revisionId).toBe(doc.revisionId);
+    expect(buildOutline(changed).spans).toMatchObject([{ level: 2, text: "After" }]);
+    expect(buildOutline(doc)).toBe(outline);
+    expect(outline.spans).toMatchObject([{ level: 1, text: "Before" }]);
   });
 });
 
