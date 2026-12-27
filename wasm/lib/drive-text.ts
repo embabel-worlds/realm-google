@@ -133,7 +133,8 @@ async function downloadText(g: GatewayContext, fileId: string): Promise<string> 
 
 /*
  * Drive's own CSV export covers only the first tab, so a Sheet is read through the Sheets values
- * API: every visible tab, as a `## <tab>` section with its cells as a pipe table.
+ * API: every visible tab, as a `## <tab>` section with its cells as a pipe table. One call per
+ * tab, because Worlds passes no repeated query parameter and so `ranges` carries a single range.
  */
 async function renderSheet(g: GatewayContext, fileId: string, title: string): Promise<Rendered> {
   const spreadsheet = await g.sheets.spreadsheetsGet({ spreadsheetId: fileId, fields: "sheets(properties(title,hidden))" });
@@ -142,18 +143,18 @@ async function renderSheet(g: GatewayContext, fileId: string, title: string): Pr
     .filter((p): p is NonNullable<typeof p> => !!p?.title && !p.hidden)
     .map((p) => p.title as string);
   if (tabs.length === 0) return { markdown: `# ${title}\n\n(no visible tabs)`, chars: 0, truncated: false };
-  const batch = await g.sheets.spreadsheetsValuesBatchGet({
-    spreadsheetId: fileId,
-    ranges: tabs.map((t) => `'${t.replace(/'/g, "''")}'`),
-    valueRenderOption: "FORMATTED_VALUE",
-  });
   let truncated = false;
-  const sections = tabs.map((tab, i) => {
-    const rows = (batch.valueRanges?.[i]?.values ?? []) as unknown[][];
-    const out = renderTab(tab, rows);
+  const sections: string[] = [];
+  for (const tab of tabs) {
+    const batch = await g.sheets.spreadsheetsValuesBatchGet({
+      spreadsheetId: fileId,
+      ranges: `'${tab.replace(/'/g, "''")}'`,
+      valueRenderOption: "FORMATTED_VALUE",
+    });
+    const out = renderTab(tab, (batch.valueRanges?.[0]?.values ?? []) as unknown[][]);
     truncated ||= out.truncated;
-    return out.text;
-  });
+    sections.push(out.text);
+  }
   const capped = cap([`# ${title}`, ...sections].join("\n\n"), title);
   return { ...capped, truncated: capped.truncated || truncated };
 }

@@ -19,7 +19,7 @@ by underscores:
 | Read spreadsheet metadata (sheets list, properties) | `spreadsheetsGet` |
 | Modify structure (add/remove sheets, formatting, cond. formatting) | `spreadsheetsBatchUpdate` |
 | Read one range | `spreadsheetsValuesGet` |
-| Read several ranges in one call | `spreadsheetsValuesBatchGet` |
+| Read several ranges | `spreadsheetsValuesGet`, once per range |
 | Write one range (overwrite) | `spreadsheetsValuesUpdate` |
 | Write several ranges | `spreadsheetsValuesBatchUpdate` |
 | Append rows after the last data row | `spreadsheetsValuesAppend` |
@@ -89,14 +89,15 @@ return { count: ratings.length, average: Number(avg.toFixed(2)) };
 // NOT: return { rows: r.values }    ← this dumps the sheet into context
 ```
 
-**Several ranges in one call** (one round-trip, much faster than N gets):
+**Several ranges** (one call each: `ranges` on `spreadsheetsValuesBatchGet`
+takes a single range here, and a list is refused):
 
 ```javascript
-const r = await gateway.sheets.spreadsheetsValuesBatchGet({
-  spreadsheetId: "1abc...",
-  ranges: ["Pipeline!A:A", "Forecast!B2:B100", "Notes!A1"],
-});
-const [ids, forecasts, note] = r.valueRanges.map(v => v.values ?? []);
+const read = async (range) =>
+  (await gateway.sheets.spreadsheetsValuesGet({ spreadsheetId: "1abc...", range })).values ?? [];
+const ids = await read("Pipeline!A:A");
+const forecasts = await read("Forecast!B2:B100");
+const note = await read("Notes!A1");
 ```
 
 **Discover sheet names + IDs** (sheetId is needed for any structural

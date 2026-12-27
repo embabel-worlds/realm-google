@@ -28,6 +28,11 @@ operationIds (`sheets.spreadsheets.values.batchUpdate` →
 `spreadsheets.values.batchUpdate`) so gateway method names don't
 double-prefix once they pass through `apis.yml`'s `name:` field.
 
+`apis/*.json` is written by `scripts/trim-specs.py` from `specs/upstream/`, so change the script, not
+its output. Worlds accepts only plain values as query and path parameters, and one file that breaks
+this stops the approval of every API here; `tests/apis.test.ts` checks it. That is why `ranges`, which
+Google lets a caller repeat, takes a single range: ask once per range.
+
 ## Namespace
 
 Three independent gateways:
