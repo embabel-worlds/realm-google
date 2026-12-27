@@ -546,12 +546,14 @@ await frame.locator('nav button[data-view="storage"]').click();
 const inFrame = page.frames().find((f) => f.url().endsWith(new URL(APP).pathname));
 await inFrame.evaluate(() => { window.realOpen = window.open; window.open = () => null; });
 await frame.locator('main .reauth').click();
-check('a blocked tab is said, and the sign-in stays', /blocked/.test(await frame.locator('main .reauth').innerText()));
+await frame.locator('main .reauth').click();
+check('with no tab to see (a blocked pop-up, or the desktop opening its own browser) both ways on are said once, and the sign-in stays',
+  (await frame.locator('main .reauth').innerText()) === 'Sign in to Google again' && (await frame.locator('#large').innerText()).split('in your browser').length === 2 && /allow pop-ups/.test(await frame.locator('#large').innerText()), await frame.locator('#large').innerText());
 await inFrame.evaluate(() => { window.open = window.realOpen; });
 const popup = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
 await frame.locator('main .reauth').click();
 const tab = await popup;
-check('in a frame the sign-in opens in a tab, and the page stays', /\/authorize\/google-workspace$/.test(tab?.url() || '') && /in the new tab/.test(await frame.locator('#large').innerText()), tab?.url());
+check('in a frame the sign-in opens in a tab, and the page stays', /\/authorize\/google-workspace$/.test(tab?.url() || '') && /in your browser/.test(await frame.locator('#large').innerText()), tab?.url());
 await tab?.close();
 const notYet = (r) => r.fulfill({ json: [{ name: 'google-workspace', status: 'ready', accounts: [] }] });
 await page.route('**/api/v1/auth/oauth2/providers', notYet);

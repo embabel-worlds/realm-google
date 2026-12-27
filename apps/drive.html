@@ -243,8 +243,9 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
     const b = ev.target.closest && ev.target.closest('.reauth');
     if (!b) return;
     if (FRAMED) {
-      if (window.open(SIGN_IN_URL, '_blank')) b.outerHTML = '<span>Finish signing in to Google in the new tab, then try again here.</span>';
-      else b.textContent = 'The new tab was blocked. Allow pop-ups, then press again';
+      /* The desktop opens its own browser and answers null, as a blocked pop-up does, so the page says what holds for both. */
+      window.open(SIGN_IN_URL, '_blank');
+      if (!b.nextElementSibling) b.insertAdjacentHTML('afterend', ' <span>Finish signing in to Google in your browser, then try again here. If nothing opened, allow pop-ups and press the button again.</span>');
       return;
     }
     /* Still a working button: Back from Google shows this page again as it was left. */
