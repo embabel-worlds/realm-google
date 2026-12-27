@@ -276,12 +276,14 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
       ${p && p.status === 'ready' ? '<button class="btn" id="signin">Sign in with Google</button> <span class="meta" id="signwait"></span>' : ''}`;
     const b = document.getElementById('signin');
     if (!b) return;
+    let t = null;   // one wait, however often the button is pressed
     b.addEventListener('click', () => {
       window.open(SIGN_IN_URL, '_blank');
-      document.getElementById('signwait').textContent = 'Waiting for Google…';
-      const t = setInterval(async () => {
+      document.getElementById('signwait').textContent = 'Waiting for Google… Finish the sign-in in your browser, and Drive opens here by itself. If nothing opened, allow pop-ups and press the button again.';
+      if (t) return;
+      t = setInterval(async () => {
         const s = await googleStatus();
-        if (s && s.status === 'connected') { clearInterval(t); start(s); }
+        if (t && s && s.status === 'connected') { clearInterval(t); t = null; start(s); }
       }, 4000);
     });
   }
@@ -443,18 +445,21 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
   const metaCache = new Map();     // fileId -> Promise<Drive file metadata>
   const META = 'id,name,mimeType,modifiedTime,size,quotaBytesUsed,parents,webViewLink,iconLink,ownedByMe,owners(displayName,emailAddress),md5Checksum';
 
+  /* No answer is kept as none, except a refused sign-in: this page stays open while the person signs in again. */
+  const noAnswer = (cache, id) => (e) => { if (AUTH_REFUSED.test(e.message)) cache.delete(id); return null; };
+
   function folderOf(id) {
     if (!folderCache.has(id)) {
       folderCache.set(id, gateway.drive.filesGet({ fileId: id, fields: 'id,name,parents', supportsAllDrives: true })
         .then((f) => ({ id: f.id, name: f.name, parent: (f.parents || [])[0] }))
-        .catch(() => null));
+        .catch(noAnswer(folderCache, id)));
     }
     return folderCache.get(id);
   }
 
   function metaOf(fileId) {
     if (!metaCache.has(fileId)) {
-      metaCache.set(fileId, gateway.drive.filesGet({ fileId, fields: META, supportsAllDrives: true }).catch(() => null));
+      metaCache.set(fileId, gateway.drive.filesGet({ fileId, fields: META, supportsAllDrives: true }).catch(noAnswer(metaCache, fileId)));
     }
     return metaCache.get(fileId);
   }
@@ -1307,7 +1312,7 @@ ${text.slice(0, 60000)}`;
       bar.classList.toggle('done', !!run.finished);
       bar.innerHTML = `<div class="rtitle">${run.finished ? (run.stop ? 'Indexing stopped' : 'Indexing done') : 'Indexing…'}</div>
         <div class="track"><div class="fill" style="width:${pct}%"></div></div>
-        <div class="rmeta">${c.done} of ${c.total || '…'}${eta ? ' · ' + eta : ''}${c.failed ? ` · <span style="color:var(--bad)">${c.failed} failed</span>` : ''}</div>`;
+        <div class="rmeta">${run.finished && !c.total ? 'No files to index' : `${c.done} of ${c.total || '…'}`}${eta ? ' · ' + eta : ''}${c.failed ? ` · <span style="color:var(--bad)">${c.failed} failed</span>` : ''}</div>`;
     }
     const el = document.getElementById('prog');
     if (!el || el.dataset.run !== String(run.id)) return;
@@ -1423,7 +1428,7 @@ ${text.slice(0, 60000)}`;
       <h2>Index</h2>
       <div id="runHost"></div>
       <div class="stats" id="coverage"></div>
-      <p class="meta" style="font-size:13px">Indexed files are searched by meaning, with the passage that matched. Everything else in Drive is still found by Drive's own word search. Sync indexes the Docs, Sheets, Slides and text files you opened, changed or starred in the last 30 days; open a folder to index all of it. This also runs by itself when you open Drive here, at most every 12 hours.</p>
+      <p class="meta" style="font-size:13px">Indexed files are searched by meaning, with the passage that matched. Everything else in Drive is still found by Drive's own word search. Sync indexes the Docs, Sheets, Slides, text, PDF and Office files you opened, changed or starred in the last 30 days; open a folder to index all of it. This also runs by itself when you open Drive here, at most every 12 hours.</p>
       <h2 style="margin-top:4px">Google Drive</h2>
       <div class="state"><button class="btn" id="sync">Sync recent Drive files</button></div><div id="syncRun"></div>
       <h2 style="margin-top:14px">Your folders</h2>

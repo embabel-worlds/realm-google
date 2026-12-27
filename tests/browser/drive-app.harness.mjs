@@ -117,6 +117,7 @@ const tools = {
   drive_files_list: (a) => {
     if (disconnected) throw new Error("authorization_required: the 'google-workspace' service isn't connected, so this call can't run.");
     if (driveRefused) throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files: Invalid Credentials');
+    if (emptyDrive) return { files: [] };
     return driveList(a.q, a.fields);
   },
   sheets_spreadsheets_get: () => ({ sheets: [{ properties: { title: 'Q1' } }, { properties: { title: 'Old', hidden: true } }, { properties: { title: 'Chart1', sheetType: 'OBJECT' } }, { properties: { title: "Tom's" } }] }),
@@ -150,6 +151,7 @@ let slowViews = false;
 let driveRefused = false;
 let sessionEnded = false;
 let disconnected = false;
+let emptyDrive = false;
 /* Calls to a tool wait while it is held, so two runs can be made to overlap. */
 const holds = {};
 function hold(name) {
@@ -455,6 +457,12 @@ toolArgs.length = 0;
 await page.waitForTimeout(1000);
 check('a sync cut short by closing the page runs again at the next visit', toolArgs.length > 0, String(await syncedAt()));
 
+emptyDrive = true;
+await reopened(13);
+const emptyStrip = await page.locator('#runbar').innerText();
+check('a sync that found nothing to index says so', /Indexing done/.test(emptyStrip) && /No files to index/.test(emptyStrip) && !/…/.test(emptyStrip), emptyStrip);
+emptyDrive = false;
+
 /* Two runs at once: the later one has the strip, and the run on opening it replaced is made up for at the next visit. */
 const stripText = () => page.locator('#runbar').innerText();
 const stripSays = (re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById('runbar').textContent), re.source, { timeout: 10000 }).catch(() => {});
@@ -555,6 +563,18 @@ await frame.locator('main .reauth').click();
 const tab = await popup;
 check('in a frame the sign-in opens in a tab, and the page stays', /\/authorize\/google-workspace$/.test(tab?.url() || '') && /in your browser/.test(await frame.locator('#large').innerText()), tab?.url());
 await tab?.close();
+/* Signed in elsewhere, the page was never loaded again: what Google refused before is asked for again. */
+const framedSearch = async () => {
+  await frame.locator('nav button[data-view="search"]').click();
+  await frame.locator('#q').fill('igor'); await frame.locator('#q').press('Enter');
+  await page.waitForTimeout(1200);
+  return frame.locator('#resultList').innerText();
+};
+const whileRefused = await framedSearch();
+driveRefused = false;
+const signedInAgain = await framedSearch();
+driveRefused = true;
+check('after signing in elsewhere, a search finds the folders Google had refused', !/executed/.test(whileRefused) && /Legal\s*›\s*contracts\s*›\s*executed/.test(signedInAgain), signedInAgain.slice(0, 200));
 const notYet = (r) => r.fulfill({ json: [{ name: 'google-workspace', status: 'ready', accounts: [] }] });
 await page.route('**/api/v1/auth/oauth2/providers', notYet);
 await page.goto(new URL('/framed', APP).href);
@@ -564,6 +584,20 @@ const firstTab = await firstPopup;
 await firstTab?.waitForLoadState().catch(() => {});
 check('the first sign-in in a frame opens the same address', /\/authorize\/google-workspace$/.test(firstTab?.url() || ''), firstTab?.url());
 await firstTab?.close();
+const waitText = await frame.locator('#signwait').innerText();
+check('the first sign-in says how to go on, whether or not a tab opened', /in your browser/.test(waitText) && /allow pop-ups/.test(waitText), waitText);
+/* Pressed again, as the page suggests, and answered slowly: the app still opens once. */
+const again = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
+await frame.locator('#signin').click();
+await (await again)?.close();
+let polls = 0;
+const slowlyConnected = async (r) => { const n = ++polls; await new Promise((res) => setTimeout(res, n === 1 ? 5000 : 6000)); return r.fulfill({ json: [{ name: 'google-workspace', status: 'connected', accounts: [] }] }).catch(() => {}); };
+await page.route('**/api/v1/auth/oauth2/providers', slowlyConnected);
+await frame.locator('#q').waitFor({ timeout: 15000 }).catch(() => {});
+await frame.locator('#q').evaluate((el) => { el.dataset.first = '1'; });
+await page.waitForTimeout(6000);
+check('the app opens once after the first sign-in, however often it was pressed', (await frame.locator('#q[data-first]').count()) === 1 && polls > 1, String(polls));
+await page.unroute('**/api/v1/auth/oauth2/providers', slowlyConnected);
 await page.unroute('**/api/v1/auth/oauth2/providers', notYet);
 driveRefused = false;
 check('a sync Google refused is tried again after the sign-in', triedRefused && (await reopened()));
