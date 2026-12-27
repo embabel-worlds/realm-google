@@ -119,11 +119,10 @@ under `wasm/`, the source imports only `@embabel/realm-types`, which the host pr
 `.embabel/gateway.d.ts`, which are used for type checking only. The realm's types are declared in
 `types/`.
 
-When a Google call fails inside a function, the error is a short code from the host, without Google's
-own message. For a read, `api-status` is an error status (no such file or no access, for example), and
-`api-network` or `api-call-deadline` mean no answer came; `driveIndex` reports it in a file's `reason`.
-A failed write (`docsEditor.applyEdits`) is `api-write-outcome-unknown`: read the document again before
-retrying, because Google may have applied it.
+When a Google call fails inside a function, Worlds gives a short code, without Google's own message:
+`api-status` when Google answered with an error (no such file or no access, for example), and
+`api-network` or `api-call-deadline` when no answer came. A write that fails after it was sent is
+`api-write-outcome-unknown`: read the document again before retrying, because Google may have applied it.
 
 `dist/manifest.json` is written by hand and lists every function with the description and the schemas
 a caller sees. To add one, write it, export it from `wasm/handlers.ts` and list it there:
