@@ -114,8 +114,14 @@ realm is installed. There is no build to run here.
 
 `wasm/handlers.ts` exports them all. A plain function takes its input first and then the call's
 context, with the APIs under `ctx.gateway`; a method finds them under `this.gateway`. Besides files
-under `wasm/`, the source imports only `@embabel/realm-types`, which the host provides, and
-`tests/realm-types.ts` stands in for it here. The types are declared in `types/`.
+under `wasm/`, the source imports only `@embabel/realm-types`, which the host provides
+(`tests/realm-types.ts` stands in for it here), and the gateway's types from
+`.embabel/gateway.d.ts`, which are used for type checking only. The realm's types are declared in
+`types/`.
+
+When a Google call fails inside a function, the error is a short code from the host, without Google's
+own message: `api-status` for an error status (no such file or no access, for example),
+`api-network` or `api-call-deadline` when no answer came. `driveIndex` reports it in a file's `reason`.
 
 `dist/manifest.json` is written by hand and lists every function with the description and the schemas
 a caller sees. To add one, write it, export it from `wasm/handlers.ts` and list it there:
