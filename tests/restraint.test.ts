@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareRestraints, restraintOf } from "../src/lib/restraint";
+import { compareRestraints, restraintOf } from "../wasm/lib/restraint";
 
 const tomas = restraintOf({ hasNonCompete: true, restraintMonths: 12, restraintTerritories: ["Australia", "United States", "United Kingdom"], restraintActivity: "competing AI agent platforms" })!;
 const priya = restraintOf({ hasNonCompete: true, restraintMonths: 6, restraintTerritories: ["Australia", "New Zealand"], restraintActivity: "agent orchestration software" })!;

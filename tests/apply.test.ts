@@ -6,10 +6,9 @@
  *   - per-op translation produces the expected request kinds
  */
 import { describe, it, expect, vi } from "vitest";
-import { mockGateway } from "@embabel/runtime-types";
 import type { WorkspaceTools } from "../.embabel/gateway";
-import { applyEdits, proposeEdits, getOutline } from "../src/api/docs-editor";
-import type { EditOp } from "../src/types/edit-op";
+import { applyEdits, proposeEdits, getOutline } from "../wasm/docs-editor";
+import type { EditOp } from "../wasm/types/edit-op";
 import { buildDoc } from "./fixtures";
 
 function harness(doc: ReturnType<typeof buildDoc>) {
@@ -19,15 +18,15 @@ function harness(doc: ReturnType<typeof buildDoc>) {
   // sequencing.
   const documentsGet = vi.fn().mockResolvedValue(doc);
   const documentsBatchUpdate = vi.fn().mockResolvedValue({ documentId: "abc" });
-  const gateway = mockGateway<WorkspaceTools>({
+  const gateway = {
     docs: { documentsGet, documentsBatchUpdate },
-  });
+  } as unknown as WorkspaceTools;
   return { gateway, documentsBatchUpdate };
 }
 
 async function planWith(gateway: ReturnType<typeof harness>["gateway"], edits: EditOp[]) {
-  const outline = await getOutline(gateway, { documentId: "abc" });
-  const plan = await proposeEdits(gateway, { documentId: "abc", edits });
+  const outline = await getOutline({ documentId: "abc" }, { gateway });
+  const plan = await proposeEdits({ documentId: "abc", edits }, { gateway });
   return { plan, outline };
 }
 
@@ -41,24 +40,24 @@ describe("applyEdits — guard", () => {
       .mockResolvedValueOnce(original)   // proposeEdits
       .mockResolvedValueOnce(fresh);     // applyEdits re-pull
     const documentsBatchUpdate = vi.fn();
-    const gateway = mockGateway<WorkspaceTools>({
+    const gateway = {
       docs: { documentsGet, documentsBatchUpdate },
-    });
+    } as unknown as WorkspaceTools;
 
-    const outline = await getOutline(gateway, { documentId: "abc" });
-    const plan = await proposeEdits(gateway, {
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
+    const plan = await proposeEdits({
       documentId: "abc",
       edits: [{
         kind: "DeleteSpan",
         anchor: outline.spans[0]!.anchor,
         reason: "obsolete",
       }],
-    });
-    const result = await applyEdits(gateway, {
+    }, { gateway });
+    const result = await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: plan.edits.map((e) => e.id),
-    });
+    }, { gateway });
 
     expect(result.conflict).toEqual({ observedRevisionId: "r2" });
     expect(result.applied).toEqual([]);
@@ -70,15 +69,15 @@ describe("applyEdits — guard", () => {
     const { gateway, documentsBatchUpdate } = harness(doc);
     const { plan } = await planWith(gateway, [{
       kind: "DeleteSpan",
-      anchor: (await getOutline(gateway, { documentId: "abc" })).spans[0]!.anchor,
+      anchor: (await getOutline({ documentId: "abc" }, { gateway })).spans[0]!.anchor,
       reason: "obsolete",
     }]);
 
-    await applyEdits(gateway, {
+    await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: plan.edits.map((e) => e.id),
-    });
+    }, { gateway });
 
     expect(documentsBatchUpdate).toHaveBeenCalledOnce();
     const call = documentsBatchUpdate.mock.calls[0]![0] as Record<string, unknown>;
@@ -93,19 +92,19 @@ describe("applyEdits — selection", () => {
       { style: "HEADING_1", text: "B" },
     ]);
     const { gateway, documentsBatchUpdate } = harness(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
-    const plan = await proposeEdits(gateway, {
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
+    const plan = await proposeEdits({
       documentId: "abc",
       edits: [
         { kind: "DeleteSpan", anchor: outline.spans[0]!.anchor, reason: "drop A" },
         { kind: "DeleteSpan", anchor: outline.spans[1]!.anchor, reason: "drop B" },
       ],
-    });
-const result = await applyEdits(gateway, {
+    }, { gateway });
+const result = await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: ["e2"],   // only the second
-    });
+    }, { gateway });
 
     expect(result.applied).toEqual(["e2"]);
     const call = documentsBatchUpdate.mock.calls[0]![0] as Record<string, unknown>;
@@ -115,19 +114,19 @@ const result = await applyEdits(gateway, {
   it("skips Invalid ops even when their id is accepted", async () => {
     const doc = buildDoc([{ style: "HEADING_1", text: "S" }]);
     const { gateway, documentsBatchUpdate } = harness(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
-    const plan = await proposeEdits(gateway, {
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
+    const plan = await proposeEdits({
       documentId: "abc",
       edits: [
         { kind: "DeleteSpan", anchor: "idx:9999", reason: "bad" },   // Invalid
         { kind: "DeleteSpan", anchor: outline.spans[0]!.anchor, reason: "ok" },
       ],
-    });
-const result = await applyEdits(gateway, {
+    }, { gateway });
+const result = await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: ["e1", "e2"],
-    });
+    }, { gateway });
 
     expect(result.applied).toEqual(["e2"]);
     const call = documentsBatchUpdate.mock.calls[0]![0] as Record<string, unknown>;
@@ -142,8 +141,8 @@ describe("applyEdits — translation per op", () => {
       { style: "NORMAL_TEXT", text: "Hello world" },
     ]);
     const { gateway, documentsBatchUpdate } = harness(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
-    const plan = await proposeEdits(gateway, {
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
+    const plan = await proposeEdits({
       documentId: "abc",
       edits: [{
         kind: "ReplaceText",
@@ -152,12 +151,12 @@ describe("applyEdits — translation per op", () => {
         replace: "Goodbye",
         reason: "rewrite",
       }],
-    });
-await applyEdits(gateway, {
+    }, { gateway });
+await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: ["e1"],
-    });
+    }, { gateway });
     const requests = (documentsBatchUpdate.mock.calls[0]![0] as { requests: Record<string, unknown>[] }).requests;
     expect(requests.some((r) => "deleteContentRange" in r)).toBe(true);
     expect(requests.some((r) => "insertText" in r)).toBe(true);
@@ -166,20 +165,20 @@ await applyEdits(gateway, {
   it("DeleteSpan emits a single deleteContentRange", async () => {
     const doc = buildDoc([{ style: "HEADING_1", text: "Section" }]);
     const { gateway, documentsBatchUpdate } = harness(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
-    const plan = await proposeEdits(gateway, {
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
+    const plan = await proposeEdits({
       documentId: "abc",
       edits: [{
         kind: "DeleteSpan",
         anchor: outline.spans[0]!.anchor,
         reason: "drop",
       }],
-    });
-await applyEdits(gateway, {
+    }, { gateway });
+await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: ["e1"],
-    });
+    }, { gateway });
     const requests = (documentsBatchUpdate.mock.calls[0]![0] as { requests: Record<string, unknown>[] }).requests;
     expect(requests).toHaveLength(1);
     expect(requests[0]).toHaveProperty("deleteContentRange");
@@ -188,8 +187,8 @@ await applyEdits(gateway, {
   it("SetStyle emits updateParagraphStyle with the right namedStyleType", async () => {
     const doc = buildDoc([{ style: "HEADING_3", text: "Section" }]);
     const { gateway, documentsBatchUpdate } = harness(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
-    const plan = await proposeEdits(gateway, {
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
+    const plan = await proposeEdits({
       documentId: "abc",
       edits: [{
         kind: "SetStyle",
@@ -197,12 +196,12 @@ await applyEdits(gateway, {
         style: "Heading2",
         reason: "promote",
       }],
-    });
-await applyEdits(gateway, {
+    }, { gateway });
+await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: ["e1"],
-    });
+    }, { gateway });
     const request = (documentsBatchUpdate.mock.calls[0]![0] as { requests: Array<Record<string, unknown>> }).requests[0]!;
     expect(request).toHaveProperty("updateParagraphStyle");
     const paragraphStyle = (request.updateParagraphStyle as { paragraphStyle: { namedStyleType: string } }).paragraphStyle;
@@ -216,20 +215,20 @@ await applyEdits(gateway, {
       { style: "HEADING_1", text: "Third" },
     ]);
     const { gateway, documentsBatchUpdate } = harness(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
-    const plan = await proposeEdits(gateway, {
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
+    const plan = await proposeEdits({
       documentId: "abc",
       edits: outline.spans.map((s, i) => ({
         kind: "DeleteSpan" as const,
         anchor: s.anchor,
         reason: `drop ${i}`,
       })),
-    });
-await applyEdits(gateway, {
+    }, { gateway });
+await applyEdits({
       documentId: "abc",
       plan,
       acceptedEditIds: plan.edits.map((e) => e.id),
-    });
+    }, { gateway });
 
     const requests = (documentsBatchUpdate.mock.calls[0]![0] as {
       requests: Array<{ deleteContentRange: { range: { startIndex: number } } }>;

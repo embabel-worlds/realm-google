@@ -100,6 +100,31 @@ Drop `documents` and replace `drive` with `drive.readonly` in
 the Google Cloud OAuth consent screen. Removes write methods'
 authorization without changing the pack code.
 
+## Functions
+
+The realm's own functions are TypeScript under `wasm/`, which the host builds to WebAssembly when the
+realm is installed. There is no build to run here.
+
+| Called as | Source |
+|---|---|
+| `gateway.docsEditor.*` | `wasm/docs-editor.ts` |
+| `gateway.driveIndex.*` | `wasm/drive-index.ts` |
+| the methods of a `GoogleDriveFile` | `wasm/google-drive-file.ts` |
+| the methods of a `FileAgreement` | `wasm/file-agreement.ts` |
+
+`wasm/handlers.ts` exports them all. A plain function takes its input first and then the call's
+context, with the APIs under `ctx.gateway`; a method finds them under `this.gateway`. Besides files
+under `wasm/`, the source imports only `@embabel/realm-types`, which the host provides, and
+`tests/realm-types.ts` stands in for it here. The types are declared in `types/`.
+
+`dist/manifest.json` is written by hand and lists every function with the description and the schemas
+a caller sees. To add one, write it, export it from `wasm/handlers.ts` and list it there:
+`tests/manifest.test.ts` fails when the two differ.
+
+    npm install    # TypeScript and vitest, for the tests only
+    npm run typecheck
+    npm test
+
 ## What's covered
 
 | Service | Operations exposed | What it lets you do |

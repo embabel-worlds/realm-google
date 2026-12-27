@@ -2,21 +2,20 @@
  * Read-side tests: getOutline, readSection, findInDocument.
  */
 import { describe, it, expect, vi } from "vitest";
-import { mockGateway } from "@embabel/runtime-types";
 import type { WorkspaceTools } from "../.embabel/gateway";
 import {
   findInDocument,
   getOutline,
   readSection,
-} from "../src/api/docs-editor";
+} from "../wasm/docs-editor";
 import { buildDoc } from "./fixtures";
 
 function gatewayWithDoc(doc: ReturnType<typeof buildDoc>) {
-  return mockGateway<WorkspaceTools>({
+  return {
     docs: {
       documentsGet: vi.fn().mockResolvedValue(doc),
     },
-  });
+  } as unknown as WorkspaceTools;
 }
 
 describe("getOutline", () => {
@@ -28,7 +27,7 @@ describe("getOutline", () => {
       { style: "NORMAL_TEXT", text: "Body of background." },
     ]);
     const gateway = gatewayWithDoc(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
 
     expect(outline.revisionId).toBe("r1");
     expect(outline.spans).toHaveLength(2);
@@ -40,7 +39,7 @@ describe("getOutline", () => {
   it("returns empty spans when the document has no styled headings", async () => {
     const doc = buildDoc([{ style: "NORMAL_TEXT", text: "Just body text." }]);
     const gateway = gatewayWithDoc(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
     expect(outline.spans).toEqual([]);
   });
 });
@@ -55,10 +54,10 @@ describe("readSection", () => {
       { style: "NORMAL_TEXT", text: "Other body." },
     ]);
     const gateway = gatewayWithDoc(doc);
-    const outline = await getOutline(gateway, { documentId: "abc" });
+    const outline = await getOutline({ documentId: "abc" }, { gateway });
     const anchor = outline.spans[0]!.anchor;
 
-    const section = await readSection(gateway, { documentId: "abc", anchor });
+    const section = await readSection({ documentId: "abc", anchor }, { gateway });
 
     expect(section.anchor).toBe(anchor);
     expect(section.text).toContain("First");
@@ -72,7 +71,7 @@ describe("readSection", () => {
     const doc = buildDoc([{ style: "HEADING_1", text: "Only" }]);
     const gateway = gatewayWithDoc(doc);
     await expect(
-      readSection(gateway, { documentId: "abc", anchor: "idx:9999" }),
+      readSection({ documentId: "abc", anchor: "idx:9999" }, { gateway }),
     ).rejects.toThrow(/anchor not found/);
   });
 });
@@ -86,10 +85,10 @@ describe("findInDocument", () => {
       { style: "NORMAL_TEXT", text: "Oranges are not apples." },
     ]);
     const gateway = gatewayWithDoc(doc);
-    const result = await findInDocument(gateway, {
+    const result = await findInDocument({
       documentId: "abc",
       query: "apples",
-    });
+    }, { gateway });
 
     expect(result.matches.length).toBeGreaterThanOrEqual(3);
     for (const m of result.matches) {
@@ -106,18 +105,18 @@ describe("findInDocument", () => {
       })),
     );
     const gateway = gatewayWithDoc(doc);
-    const result = await findInDocument(gateway, {
+    const result = await findInDocument({
       documentId: "abc",
       query: "needle",
       maxResults: 3,
-    });
+    }, { gateway });
     expect(result.matches).toHaveLength(3);
   });
 
   it("returns empty matches for an empty query", async () => {
     const doc = buildDoc([{ style: "NORMAL_TEXT", text: "Anything" }]);
     const gateway = gatewayWithDoc(doc);
-    const result = await findInDocument(gateway, { documentId: "abc", query: "" });
+    const result = await findInDocument({ documentId: "abc", query: "" }, { gateway });
     expect(result.matches).toEqual([]);
   });
 });

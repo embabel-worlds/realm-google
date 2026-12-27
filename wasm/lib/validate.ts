@@ -7,8 +7,8 @@
  * review UI shows the user exactly which ops can't proceed.
  */
 import type { Docs_Document } from "../../.embabel/gateway";
-import type { EditOp, EditOpStatus, ParagraphStyle } from "../types/edit-op";
-import { buildOutline, findSpan, spanText } from "./outline";
+import type { EditOp, EditOpStatus, ParagraphStyle } from "../types/edit-op.ts";
+import { buildOutline, findSpan, spanText } from "./outline.ts";
 
 export function validateOp(op: EditOp, doc: Docs_Document): EditOpStatus {
   if (!op.reason || op.reason.trim() === "") {

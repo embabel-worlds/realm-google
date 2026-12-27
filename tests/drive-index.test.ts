@@ -3,8 +3,8 @@
  * refused by name, how a batch spends its export budget, and what each Drive kind renders as.
  */
 import { describe, expect, it, vi } from "vitest";
-import { decideState, indexMany, indexOne, workingSetQuery } from "../src/lib/drive-index";
-import { MAX_CHARS, MIME, cap, indexability, kindOf, render, renderTab } from "../src/lib/drive-text";
+import { decideState, indexMany, indexOne, workingSetQuery } from "../wasm/lib/drive-index";
+import { MAX_CHARS, MIME, cap, indexability, kindOf, render, renderTab } from "../wasm/lib/drive-text";
 
 type Held = Record<string, string>;
 
@@ -98,6 +98,10 @@ describe("rendering", () => {
   it("drops empty rows so a sparse sheet does not index blank lines", () => {
     expect(renderTab("T", [["a"], [""], [null], ["b"]]).text).toBe("## T\n\n| a |\n| --- |\n| b |");
     expect(renderTab("T", [[""], []]).text).toBe("## T\n\n(empty tab)");
+  });
+
+  it("uses plain line ends and drops NUL characters", () => {
+    expect(cap("a\r\nb\rc\n\u0000d\r\u0000\n", "T").markdown).toBe("a\nb\rc\nd\r\n");
   });
 });
 
