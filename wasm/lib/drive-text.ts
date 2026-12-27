@@ -172,7 +172,8 @@ export function renderTab(tab: string, rows: unknown[][]): { text: string; trunc
 }
 
 export function cap(text: string, title: string): Rendered {
-  const clean = text.replace(/\r\n/g, "\n").replace(/\u0000/g, "");
+  // Split and join, not a regular expression: over a megabyte of text that is many times faster in WebAssembly.
+  const clean = text.split("\r\n").join("\n").split("\u0000").join("");
   if (clean.length <= MAX_CHARS) return { markdown: clean, chars: clean.length, truncated: false };
   const kept = clean.slice(0, MAX_CHARS);
   return {

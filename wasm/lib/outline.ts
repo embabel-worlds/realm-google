@@ -7,7 +7,7 @@
  * etc. Handlers consume the derived shapes.
  */
 import type { Docs_Document } from "../../.embabel/gateway";
-import type { AnchorId } from "../types/edit-op";
+import type { AnchorId } from "../types/edit-op.ts";
 
 export interface Span {
   anchor: AnchorId;
@@ -22,6 +22,18 @@ export interface Outline {
   spans: Span[];
 }
 
+/** The outline of each document already read in this call: every edit asks for it again, and nothing changes the document. */
+const outlines = new WeakMap<Docs_Document, Outline>();
+
+export function buildOutline(doc: Docs_Document): Outline {
+  let outline = outlines.get(doc);
+  if (!outline) {
+    outline = readOutline(doc);
+    outlines.set(doc, outline);
+  }
+  return outline;
+}
+
 /**
  * Build a flat span list from a document body. Each "span" here is a
  * heading paragraph plus the content under it until the next heading
@@ -31,7 +43,7 @@ export interface Outline {
  * but NOT stable across edits — a Phase-2 follow-up will mint Docs
  * named ranges and use those ids instead.
  */
-export function buildOutline(doc: Docs_Document): Outline {
+function readOutline(doc: Docs_Document): Outline {
   const content = doc.body?.content ?? [];
   const headings: Array<{ level: number; text: string; startIndex: number; endIndex: number }> = [];
 

@@ -34,6 +34,10 @@ Rules that keep answers right:
   say that their content was not read rather than summarising a name.
 - **Stale is not wrong, but say it.** If `status` says stale, the index holds an older version:
   index it again before quoting it, or say the quote is from the version of `heldVersion`.
+- **`api-status` is not an explanation.** When a Google call fails inside `driveIndex` or a file's
+  methods, the error or `reason` is a short code: `api-status` means Google answered with an error
+  (no such file or no access, for example), `api-network` or `api-call-deadline` that no answer came.
+  Say the file could not be read; do not guess why.
 
 ### Every store, one vocabulary
 

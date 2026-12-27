@@ -7,9 +7,9 @@
  * then `a.restraint()`, `a.compareRestraint({ other: b })`, `a.isExecuted()`, `a.isInForce({ on })`.
  * Each method works on what the agreement recorded when it was read; none calls a model or a source.
  */
-import { Entity } from "@embabel/runtime-types";
-import { compareRestraints, restraintOf } from "../lib/restraint";
-import type { Restraint, RestraintComparison } from "../lib/restraint";
+import { Entity } from "@embabel/realm-types";
+import { compareRestraints, restraintOf } from "./lib/restraint.ts";
+import type { Restraint, RestraintComparison } from "./lib/restraint.ts";
 
 interface AgreementFields {
   counterparty?: string;

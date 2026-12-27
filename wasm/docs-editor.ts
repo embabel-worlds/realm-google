@@ -16,11 +16,11 @@
  *
  * See `plans/DOC_EDIT.md` in the assistant repo for the design.
  */
-import type { GatewayContext } from "../../.embabel/gateway";
-import { buildOutline, findSpan, spanText } from "../lib/outline";
-import type { Outline } from "../lib/outline";
-import { translate } from "../lib/translate";
-import { validateOp } from "../lib/validate";
+import type { GatewayContext } from "../.embabel/gateway";
+import { buildOutline, findSpan, spanText } from "./lib/outline.ts";
+import type { Outline } from "./lib/outline.ts";
+import { translate } from "./lib/translate.ts";
+import { validateOp } from "./lib/validate.ts";
 import type {
   AnchorId,
   ApplyResult,
@@ -28,7 +28,10 @@ import type {
   EditOpId,
   EditPlan,
   PlannedEdit,
-} from "../types/edit-op";
+} from "./types/edit-op.ts";
+
+/** What the host hands a function beside its input: the world's gateway. */
+interface Call { gateway: GatewayContext }
 
 // --- Read methods -----------------------------------------------------
 
@@ -41,8 +44,8 @@ import type {
  * other docsEditor methods.
  */
 export async function getOutline(
-  ctx: GatewayContext,
   args: { documentId: string },
+  { gateway: ctx }: Call,
 ): Promise<Outline> {
   const doc = await ctx.docs.documentsGet({ documentId: args.documentId });
   return buildOutline(doc);
@@ -60,8 +63,8 @@ export interface SectionContent {
  * document without pulling the entire body into the LLM context.
  */
 export async function readSection(
-  ctx: GatewayContext,
   args: { documentId: string; anchor: AnchorId },
+  { gateway: ctx }: Call,
 ): Promise<SectionContent> {
   const doc = await ctx.docs.documentsGet({ documentId: args.documentId });
   const outline = buildOutline(doc);
@@ -89,8 +92,8 @@ export interface FindMatch {
  * gives you anchors you can use with the editing methods below.
  */
 export async function findInDocument(
-  ctx: GatewayContext,
   args: { documentId: string; query: string; maxResults?: number },
+  { gateway: ctx }: Call,
 ): Promise<{ matches: FindMatch[]; revisionId: string }> {
   if (!args.query) {
     return { matches: [], revisionId: "" };
@@ -145,8 +148,8 @@ export async function findInDocument(
  * directly; it bypasses validation and the revisionId guard.
  */
 export async function proposeEdits(
-  ctx: GatewayContext,
   args: { documentId: string; edits: EditOp[] },
+  { gateway: ctx }: Call,
 ): Promise<EditPlan> {
   const doc = await ctx.docs.documentsGet({ documentId: args.documentId });
   const planned: PlannedEdit[] = args.edits.map((op, i) => ({
@@ -170,12 +173,12 @@ export async function proposeEdits(
  * re-propose against the current state.
  */
 export async function applyEdits(
-  ctx: GatewayContext,
   args: {
     documentId: string;
     plan: EditPlan;
     acceptedEditIds: EditOpId[];
   },
+  { gateway: ctx }: Call,
 ): Promise<ApplyResult> {
   // Re-pull just before mutating so we either send `requiredRevisionId`
   // that matches reality or surface a clean conflict to the caller.

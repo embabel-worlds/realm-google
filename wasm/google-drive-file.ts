@@ -7,12 +7,13 @@
  * then `f.text()`, `f.indexState()`, `f.index()`. Each runs with the signed-in person's Google
  * access; the text is the same Markdown the search index holds.
  */
-import { Entity } from "@embabel/runtime-types";
-import { indexOne, stateOf } from "../lib/drive-index";
-import type { Ctx, FileOutcome, StateOfFile } from "../lib/drive-index";
-import { fileMeta, indexability, kindOf, render } from "../lib/drive-text";
+import { Entity } from "@embabel/realm-types";
+import { indexOne, stateOf } from "./lib/drive-index.ts";
+import type { Ctx, FileOutcome, StateOfFile } from "./lib/drive-index.ts";
+import { fileMeta, indexability, kindOf, render } from "./lib/drive-text.ts";
 
-export class GoogleDriveFile extends Entity<Ctx> {
+export class GoogleDriveFile extends Entity {
+  protected declare readonly gateway: Ctx;
   declare fileId: string;
   declare name: string;
   declare mimeType: string;

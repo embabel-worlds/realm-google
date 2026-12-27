@@ -4,22 +4,21 @@
  * stamp, per-op ids).
  */
 import { describe, it, expect, vi } from "vitest";
-import { mockGateway } from "@embabel/runtime-types";
 import type { WorkspaceTools } from "../.embabel/gateway";
-import { proposeEdits } from "../src/api/docs-editor";
-import { buildOutline } from "../src/lib/outline";
-import type { EditOp } from "../src/types/edit-op";
+import { proposeEdits } from "../wasm/docs-editor";
+import { buildOutline } from "../wasm/lib/outline";
+import type { EditOp } from "../wasm/types/edit-op";
 import { buildDoc } from "./fixtures";
 
 async function planAgainst(
   doc: ReturnType<typeof buildDoc>,
   build: (outline: ReturnType<typeof buildOutline>) => EditOp[],
 ) {
-  const gateway = mockGateway<WorkspaceTools>({
+  const gateway = {
     docs: { documentsGet: vi.fn().mockResolvedValue(doc) },
-  });
+  } as unknown as WorkspaceTools;
   const outline = buildOutline(doc);
-  const plan = await proposeEdits(gateway, { documentId: "abc", edits: build(outline) });
+  const plan = await proposeEdits({ documentId: "abc", edits: build(outline) }, { gateway });
   return { plan, outline };
 }
 

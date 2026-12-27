@@ -1,6 +1,5 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-05T22:04:13.133Z",
   "entries": [
     {
       "namespace": "docs_editor",
@@ -2012,39 +2011,6 @@
       },
       "onType": "GoogleDriveFile",
       "className": "GoogleDriveFile"
-    }
-  ],
-  "types": [
-    {
-      "name": "FileAgreement",
-      "fields": {
-        "counterparty": "string",
-        "title": "string",
-        "executed": "string",
-        "effectiveDate": "string",
-        "endDate": "string",
-        "hasNonCompete": "boolean",
-        "restraintBinds": "string",
-        "restraintActivity": "string",
-        "restraintMonths": "number",
-        "restraintTerritories": "string[]",
-        "nonCompete": "string"
-      },
-      "properties": {
-        "restraintTerritories": {
-          "cardinality": "LIST"
-        }
-      }
-    },
-    {
-      "name": "GoogleDriveFile",
-      "fields": {
-        "fileId": "string",
-        "name": "string",
-        "mimeType": "string",
-        "kind": "string",
-        "modifiedAt": "string"
-      }
     }
   ]
 }
