@@ -12,7 +12,8 @@ APIs.
   found by meaning and by exact words, with the passage that matched, and an unchanged file is
   never exported twice.
 - **An app.** `apps/drive.html`: one search box over the index and Drive's own search, recent,
-  starred and folders, a reading pane, and the index's state.
+  starred and folders, a reading pane, and the index's state. Opening it indexes the files you
+  opened, changed or starred in the last 30 days, at most every 12 hours from one browser.
 - **Sheets and Docs** through vendored OpenAPI specs, and a guarded Docs editor (`docsEditor`).
 
 ## Why
@@ -80,7 +81,8 @@ to read from this slot, the legacy `google` provider can be retired
 ### For end users
 
 Sign in once: the Drive app offers **Sign in with Google**, and so does **Settings → Keys and
-connections**. One consent covers Drive, Docs, Sheets, Gmail and Calendar.
+connections**. One consent covers Drive, Docs, Sheets, Gmail and Calendar. When Google later refuses the
+sign-in, the app says so and offers **Sign in to Google again**.
 
 ### For whoever runs the server (once)
 

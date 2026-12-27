@@ -48,19 +48,21 @@ const IGOR_NEIGHBOURS = [
   { uri: 'folder://samples/contracts/Dana.docx', store: 'folder', path: 'samples/contracts/Dana.docx', title: 'Dana.docx', snippet: 'Contractor Services Agreement made on 10 January 2026', score: 0.63, rank: 2 },
 ];
 const IGOR = { uri: 'drive://igor', store: 'drive', fileId: 'igor', title: 'Igor Contractor Services Agreement_01June2026.docx', kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: '2026-06-01T10:00:00Z', parentId: 'executed', rank: 1 };
+/* Found only by meaning, and faintly, with every word of the search in its name. */
+const BUDGET = { uri: 'folder://samples/notes/R&D amp budget.txt', store: 'folder', path: 'samples/notes/R&D amp budget.txt', title: 'R&D amp budget.txt', snippet: 'R&D spends on amp ratings', score: 0.55, rank: 1 };
 const AUTH_EXPIRED = "PRODUCER_ERROR: A required data source refused the connection. Unavailable: producer 'driveFiles' (fileslist) failed: AUTH_EXPIRED.";
 /* The same refusal as Worlds words it when it fails the whole view. */
 const VIEW_REFUSED = "A required data source refused the connection, so this could not be answered. Reconnect the integration, then ask again. Unavailable: producer 'driveFiles' (fileslist) failed: AUTH_EXPIRED.";
 const viewArgs = [];
 
 const views = {
-  FileSearch: (a) => (/igor/.test(a.q || '') ? IGOR_NEIGHBOURS : /expired/.test(a.q || '') ? [] : /context layer/.test(a.q || '') ? [GARDEN] : [
+  FileSearch: (a) => (/igor/.test(a.q || '') ? IGOR_NEIGHBOURS : /expired/.test(a.q || '') ? [] : /amp budget/.test(a.q || '') ? [BUDGET] : /context layer/.test(a.q || '') ? [GARDEN] : [
     { uri: 'drive://tomasA', store: 'drive', fileId: 'tomasA', title: files.tomasA.name, snippet: 'The Advisor shall not compete with the Company for 12 months', score: 0.82, rank: 1 },
     { uri: 'folder://samples/contracts/Dana.docx', store: 'folder', path: 'samples/contracts/Dana.docx', title: 'Dana.docx', snippet: 'will not work for a direct competitor for 6 months', score: 0.7, rank: 2 },
     GARDEN,
   ]),
   FileSearchWords: () => [],
-  FileSearchLive: (a) => (a.q === 'igor' ? [IGOR] : /expired/.test(a.q || '') ? { rows: [], warnings: [AUTH_EXPIRED] } : /revoked/.test(a.q || '') ? { error: { code: 'SOURCE_UNAVAILABLE', message: VIEW_REFUSED } } : /context layer/.test(a.q || '') ? [] : [
+  FileSearchLive: (a) => (a.q === 'igor' ? [IGOR] : /expired/.test(a.q || '') ? { rows: [], warnings: [AUTH_EXPIRED] } : /revoked/.test(a.q || '') ? { error: { code: 'SOURCE_UNAVAILABLE', message: VIEW_REFUSED } } : /context layer|amp budget/.test(a.q || '') ? [] : [
     { uri: 'drive://plan', store: 'drive', fileId: 'plan', title: 'Pricing plan', kind: 'doc', mimeType: DOC, owner: 'Morgan Reyes', mine: true, modifiedAt: files.plan.modifiedTime, parentId: 'root', rank: 1 },
     { uri: 'drive://tomasC', store: 'drive', fileId: 'tomasC', title: files.tomasC.name, kind: 'word', mimeType: DOCX, owner: 'Casey Holt', mine: false, modifiedAt: files.tomasC.modifiedTime, sizeBytes: 51000, parentId: 'executed', rank: 2 },
     { uri: 'folder://samples/notes/Pricing thoughts.md', store: 'folder', path: 'samples/notes/Pricing thoughts.md', title: 'Pricing thoughts.md', ext: 'md', lines: 'We think USD 500 per server per month', rank: 3 },
@@ -102,6 +104,7 @@ function driveList(q, fields) {
 
 const tools = {
   drive_files_get: (a) => {
+    if (driveRefused) throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files/' + a.fileId + ': Invalid Credentials');
     if (a.alt === 'media') return { contentType: 'application/pdf', bytes: 3, encoding: 'base64', base64: 'JVBE' };
     const f = byId[a.fileId];
     if (!f) throw new Error('not found');
@@ -111,7 +114,7 @@ const tools = {
     if (driveRefused) throw new Error('HTTP 401 from GET https://www.googleapis.com/drive/v3/files: Invalid Credentials');
     return driveList(a.q, a.fields);
   },
-  sheets_spreadsheets_get: () => ({ sheets: [{ properties: { title: 'Q1' } }, { properties: { title: 'Old', hidden: true } }, { properties: { title: "Tom's" } }] }),
+  sheets_spreadsheets_get: () => ({ sheets: [{ properties: { title: 'Q1' } }, { properties: { title: 'Old', hidden: true } }, { properties: { title: 'Chart1', sheetType: 'OBJECT' } }, { properties: { title: "Tom's" } }] }),
   /* A list for `ranges` reaches Google as one value it cannot read. */
   sheets_spreadsheets_values_batchGet: (a) => {
     const rows = { "'Q1'": [['Region', 'Sales'], ['North', '10']], "'Tom''s'": [['Region', 'Sales'], ['South', '7']] }[a.ranges];
@@ -138,7 +141,9 @@ page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.tes
 const calls = [];
 const toolArgs = [];
 let slowIngest = false;
+let slowViews = false;
 let driveRefused = false;
+let sessionEnded = false;
 
 await page.route('**/api/v1/auth/oauth2/providers', (r) => r.fulfill({ json: [{ name: 'google-workspace', status: 'connected', accounts: [{ accountId: '1', displayName: 'morgan@larkspur.example' }] }] }));
 await page.route('**/api/v1/documents?tag=file', (r) => r.fulfill({ json: { documents: [{ uri: 'drive://tomasA', title: files.tomasA.name, sourceModifiedAt: files.tomasA.modifiedTime, ingestedAt: '2026-12-05T00:00:00Z', chunks: 9 }], totalChunks: 9 } }));
@@ -151,6 +156,7 @@ await page.route(/\/api\/v1\/views\/([^/]+)\/invoke/, async (r) => {
   if (!f) return r.fulfill({ json: envelope({ status: 'FAILED', outcome: 'FAILED', data: [], error: { code: 'NO_STUB', message: 'no stub for ' + name } }) });
   const body = JSON.parse(r.request().postData() || '{}');
   viewArgs.push({ name, args: body.args || body.params || {} });
+  if (slowViews) await new Promise((res) => setTimeout(res, 600));
   const out = f(body.args || body.params || {});
   if (out.error) return r.fulfill({ json: envelope({ status: 'FAILED', outcome: 'SOURCE_UNAVAILABLE', data: null, error: out.error }) });
   const data = Array.isArray(out) ? out : out.rows;
@@ -163,6 +169,7 @@ await page.route(/\/api\/v1\/tools\/([^/?]+)$/, async (r) => {
   const f = tools[name];
   if (!f) return r.fulfill({ status: 404, body: 'no stub for ' + name });
   if ((name === 'ingest_document' || name === 'ingest_status') && slowIngest) await new Promise((res) => setTimeout(res, 1500));
+  if (sessionEnded) return r.fulfill({ status: 401, body: '' });
   try { return r.fulfill({ json: { result: f(JSON.parse(r.request().postData() || '{}')) } }); } catch (e) { return r.fulfill({ status: 500, body: e.message }); }
 });
 
@@ -309,12 +316,44 @@ check('the file named for the words comes first, and the neighbours are folded',
   && /Show 2 weaker matches/.test(await page.locator('.weaktoggle').innerText()), igorTitles.join(' | '));
 check('the page says which words it looked for', /Looking for the words igor/.test(await page.locator('#results').innerText()));
 
+/** Searches for `q` and gives the words the words lanes were asked for. */
+async function wordsFor(q) {
+  viewArgs.length = 0;
+  await page.fill('#q', q); await page.press('#q', 'Enter');
+  await page.waitForFunction((n) => document.getElementById('resultList') && document.getElementById('results').textContent && n, true, { timeout: 15000 });
+  await page.waitForTimeout(600);
+  return sent('FileSearchWords').at(-1);
+}
+const asked = {};
+for (const q of ['"documents with igor"', '“documents with igor”', 'files about "with igor"', 'documents with', '""', 'Verträge mit igor', '契約書']) asked[q] = await wordsFor(q);
+check('a quoted phrase is searched whole, without its quotes, and a search of framing words only as typed', JSON.stringify(Object.values(asked)) ===
+  JSON.stringify(['documents with igor', 'documents with igor', 'with igor', 'documents with', '""', 'Verträge mit igor', '契約書']), JSON.stringify(asked));
+await wordsFor('documents about the pricing');
+await page.waitForFunction(() => /from the file/.test(document.getElementById('resultList').textContent), null, { timeout: 15000 }).catch(() => {});
+const marked = await page.locator('#resultList mark').allTextContents();
+check('only the words searched for are marked in a passage', marked.length > 0 && marked.every((t) => /^pricing$/i.test(t)), marked.join(' | '));
+await wordsFor('amp budget');
+const budget = await page.locator('#resultList .row').allInnerTexts();
+check('a file named for the words is listed once, not folded, when only its meaning was found', budget.length === 1 && /name matches/.test(budget[0]) && (await page.locator('.weaktoggle').count()) === 0, budget.join(' || '));
+check('marking a word leaves an "&" in the passage whole', /R&D spends on amp ratings/.test(budget[0]), budget[0]);
+
+/* Cleared before its answer came: the late answer is not painted under an empty box. */
+slowViews = true;
+await page.fill('#q', 'pricing tomas'); await page.press('#q', 'Enter');
+await page.fill('#q', ''); await page.press('#q', 'Enter');
+await page.waitForTimeout(1500);
+slowViews = false;
+check('clearing the box drops a search still running', (await page.locator('#results').innerText()).trim() === '', (await page.locator('#results').innerText()).slice(0, 120));
+
 /* Google refused the token: the search says so and offers the sign-in, rather than an empty list. */
 await page.fill('#q', 'expired lease'); await page.press('#q', 'Enter');
 await page.waitForFunction(() => /sign in again/.test(document.getElementById('results')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
 const reauth = page.locator('#results .reauth');
 check('a refused Drive token offers the sign-in', (await reauth.count()) === 1 && /Sign in to Google again/.test(await reauth.innerText()),
   (await page.locator('#results').innerText()).slice(0, 300));
+
+const refusedText = await page.locator('#results').innerText();
+check('a search Drive did not take part in does not say Drive found nothing', /No file matches “expired lease” in what was searched/.test(refusedText), refusedText.slice(0, 300));
 
 await page.fill('#q', 'revoked lease'); await page.press('#q', 'Enter');
 await page.waitForFunction(() => /revoked lease/.test(document.getElementById('results')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
@@ -369,8 +408,40 @@ async function reopened(hoursAgo) {
 }
 check('opening the app again soon does not sync again', !(await reopened()) && !(await reopened(11.9)));
 check('opening it more than 12 hours later does', (await reopened(12.1)) && Date.now() - (await syncedAt()) < HOUR);
+check('a time kept from a clock since set back does not stop it', await reopened(-48));
+slowIngest = true;
+await reopened(13);
+await page.goto('about:blank');
+slowIngest = false;
+await page.goto(APP);
+await page.waitForSelector('#q', { timeout: 20000 });
+toolArgs.length = 0;
+await page.waitForTimeout(1000);
+check('a sync cut short by closing the page runs again at the next visit', toolArgs.length > 0, String(await syncedAt()));
 driveRefused = true;
 const triedRefused = await reopened(13);
+const strip = await page.locator('#runbar').innerText();
+check('a sync Google refused is not called done', /Nothing was indexed/.test(strip) && /sign in again/.test(strip) && !/done|0 of/i.test(strip), strip);
+await page.click('#runbar');
+await page.waitForSelector('#prog', { timeout: 5000 }).catch(() => {});
+check('the Index page says why, with the sign-in', (await page.locator('#prog .reauth').count()) === 1 && /nothing was indexed/.test(await page.locator('#prog').innerText()), await page.locator('#prog').innerText());
+await page.waitForFunction(() => /did not list/.test(document.getElementById('coverage').textContent), null, { timeout: 5000 }).catch(() => {});
+check('the Index page counts say it in words, not as an HTTP error', /sign in again/.test(await page.locator('#coverage').innerText()) && !/HTTP/.test(await page.locator('#coverage').innerText()), await page.locator('#coverage').innerText());
+await page.locator('#list .row').first().click();
+await page.waitForSelector('#preview .reauth', { timeout: 5000 }).catch(() => {});
+check('a file Google refuses to give offers the sign-in in its preview', (await page.locator('#preview .reauth').count()) === 1, await page.locator('#preview').innerText());
+await page.click('nav button[data-view="people"]');
+await page.waitForSelector('main .reauth', { timeout: 5000 }).catch(() => {});
+check('the People page offers the sign-in too', (await page.locator('main .reauth').count()) === 1, await page.locator('main').innerText());
+
+/* This world's own session ended: signing in to Google would not help. */
+sessionEnded = true;
+await page.evaluate(() => sessionStorage.setItem('embabel.gateway.reauth', String(Date.now())));
+await page.click('nav button[data-view="storage"]');
+await page.waitForSelector('#large .notice', { timeout: 5000 }).catch(() => {});
+check('an ended Worlds session is not called a Google sign-in', (await page.locator('main .reauth').count()) === 0 && /session expired/.test(await page.locator('#large').innerText()), await page.locator('#large').innerText());
+sessionEnded = false;
+await page.click('nav button[data-view="search"]');
 await page.click('nav button[data-view="storage"]');
 await page.waitForSelector('main .reauth', { timeout: 10000 }).catch(() => {});
 check('a page Google answers with 401 offers the sign-in too', (await page.locator('main .reauth').count()) >= 1, (await page.locator('main').innerText()).slice(0, 200));
@@ -379,6 +450,18 @@ await page.route('**/api/v1/auth/oauth2/authorize/**', (r) => { signIn = r.reque
 await page.locator('main .reauth').first().click();
 await page.waitForURL('**/authorize/**', { timeout: 10000 }).catch(() => {});
 check('the sign-in comes back to this page', signIn.endsWith('/authorize/google-workspace?returnTo=' + encodeURIComponent(new URL(APP).pathname)), signIn);
+
+/* Framed, as a window of the Worlds desktop shows it: Google opens in a tab, never in the frame. */
+await page.route('**/framed', (r) => r.fulfill({ contentType: 'text/html', body: `<iframe src="${new URL(APP).pathname}" style="width:1300px;height:800px"></iframe>` }));
+await page.context().route('**/api/v1/auth/oauth2/authorize/**', (r) => r.fulfill({ contentType: 'text/html', body: 'Google' }));
+await page.goto(new URL('/framed', APP).href);
+const frame = page.frameLocator('iframe');
+await frame.locator('nav button[data-view="storage"]').click();
+const popup = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
+await frame.locator('main .reauth').click();
+const tab = await popup;
+check('in a frame the sign-in opens in a tab, and the page stays', /\/authorize\/google-workspace\?returnTo=/.test(tab?.url() || '') && /in the new tab/.test(await frame.locator('#large').innerText()), tab?.url());
+await tab?.close();
 driveRefused = false;
 check('a sync Google refused is tried again after the sign-in', triedRefused && (await reopened()));
 

@@ -88,6 +88,15 @@ describe("rendering", () => {
     expect(r.markdown).toBe("# Sales\n\n## Q1\n\n| Region | Sales |\n| --- | --- |\n| North | 10 |\n\n## Tom's | EU\n\n| Region | Sales |\n| --- | --- |\n| South | 7\\|8 |");
   });
 
+  it("leaves out a chart on a tab of its own, which has no cells to ask for", async () => {
+    const { ctx, raw } = fakeCtx({});
+    raw.sheets.spreadsheetsGet.mockResolvedValue({ sheets: [{ properties: { title: "Q1", sheetType: "GRID" } }, { properties: { title: "Chart1", sheetType: "OBJECT" } }] } as never);
+    const r = await render(ctx, { id: "s1", name: "Sales", mimeType: MIME.sheet });
+    expect(raw.sheets.spreadsheetsGet).toHaveBeenCalledWith(expect.objectContaining({ fields: expect.stringContaining("sheetType") }));
+    expect(raw.sheets.spreadsheetsValuesBatchGet.mock.calls.map(([a]) => a.ranges)).toEqual(["'Q1'"]);
+    expect(r.markdown).not.toContain("Chart1");
+  });
+
   it("downloads a text or CSV file as it is", async () => {
     const { ctx, raw } = fakeCtx({}, {}, { t1: "plain\r\ntext", c1: "a,b\n1,2" });
     expect((await render(ctx, { id: "t1", name: "n.txt", mimeType: "text/plain" })).markdown).toBe("plain\ntext");

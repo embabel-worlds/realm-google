@@ -14,7 +14,7 @@
 {"version": 1, "name": "drive", "title": "Drive", "requires": {"lenses": [], "views": ["FileSearch", "FileSearchWords", "FileSearchLive", "FilesUnder", "LocalFolders", "DriveRecent", "DriveStarred", "DriveFolders", "DriveFolder", "Agreements", "FileClauses", "NonCompetes", "ExecutedAgreementsByCounterparty", "AgreementContacts"], "realms": ["google"], "namespaces": ["drive", "sheets", "ingest", "ai", "repository", "kg"]}}
 </script>
 <style>
-  :root { --bg:#0a0a0f; --surface:#13131a; --surface-2:#181822; --border:#1e1e2e; --border-2:#2a2a3d; --text:#e5e7eb; --dim:#6b7280; --mid:#9ca3af;
+  :root { --bg:#0a0a0f; --surface:#13131a; --surface-2:#181822; --border:#1e1e2e; --border-2:#2a2a3d; --text:#e5e7eb; --dim:#7f8795; --mid:#9ca3af;
           --cyan:#63c0f5; --purple:#9f77cd; --good:#3fd73c; --warn:#f5b963; --bad:#ff6b5e; }
   * { box-sizing:border-box; }
   html, body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:14px; line-height:1.5; }
@@ -148,7 +148,7 @@
 <section class="how" id="how-it-works">
   <p><a href="#">← Back to Drive</a></p>
   <h2>The data</h2>
-  <p>Two sources, both your own. <b>Drive itself</b>, asked live under your Google sign-in every time you search, open a folder or list recent and starred files: nothing about a file is stored except what the index keeps. <b>The index</b>: the text of the Drive files you chose to index, stored in this world's documents store, chunked by heading and embedded so it can be searched by meaning. Each indexed file is a document with uri <code>drive://&lt;file id&gt;</code>, tag <code>drive</code>, and Drive's own modified time as its version, so "indexed" means "the text of that version". The realm is <code>google</code>; its Drive files are also <code>File</code>s, so a question about your files reaches Drive the same way it reaches a folder on disk.</p>
+  <p>Two sources, both your own. <b>Drive itself</b>, asked live under your Google sign-in every time you search, open a folder or list recent and starred files: nothing about a file is stored except what the index keeps. <b>The index</b>: the text of the Drive files you used in the last 30 days or chose to index, stored in this world's documents store, chunked by heading and embedded so it can be searched by meaning. Each indexed file is a document with uri <code>drive://&lt;file id&gt;</code>, tag <code>drive</code>, and Drive's own modified time as its version, so "indexed" means "the text of that version". The realm is <code>google</code>; its Drive files are also <code>File</code>s, so a question about your files reaches Drive the same way it reaches a folder on disk.</p>
   <h2>The questions</h2>
   <p><b>Search</b> uses no model. It runs three views at once and merges them, one row per file, each row saying why it is there: <b>name matches</b>, <b>contains the words</b> (the index), <b>Drive search</b> (Google's own, asked now), or <b>similar in meaning</b> with its score. Files that have the words come first; files only similar in meaning follow under their own heading, and faint ones are folded away. Framing words ("documents with", "files about") are not searched for. Within a group, a file found by more than one view ranks higher (reciprocal rank fusion: each list contributes 1/(60 + rank)).</p>
   <p><b>Ask</b> is a separate box. It has this appliance's model write one query over the world (<code>kg.ask</code>) and say the rows in a sentence, showing both. That model is small and can be wrong; for questions across many documents, Claude connected to this appliance's <code>/mcp</code> does better.</p>
@@ -163,7 +163,7 @@ DriveSearchLive — every Drive file whose text or name contains the words (Driv
 MATCH (:Concept {value: $q})-[r:RELEVANT_TO {via: 'keyword'}]->(f:GoogleDriveFile)
 RETURN f.fileId, f.name, f.kind, f.ownerName, f.modifiedAt, f.url, r.rank …</pre>
   <p><b>Recent</b> is <code>DriveRecent</code> with <code>since</code> set to seven days before you opened the page; Drive applies the date itself. <b>Starred</b> is <code>DriveStarred</code>. <b>Folders</b> finds folders by name with <code>DriveFolders</code> and lists one with <code>DriveFolder</code> (folders first).</p>
-  <p><b>Reading a file</b> asks Drive for it through the gateway: a Doc exported as Markdown (<code>drive.filesExport</code>), a Sheet read tab by tab (<code>sheets.spreadsheetsGet</code>, <code>sheets.spreadsheetsValuesBatchGet</code>) and set out as one table per tab, Slides exported as text, a text file downloaded. That is exactly the text the index stores. <b>Index state</b> compares the version the index holds (<code>ingest.status</code> for <code>drive://&lt;id&gt;</code>) with Drive's modified time. <b>Index now</b>, <b>Index this folder</b> and <b>Sync</b> run from this page, three files at a time, and store each file with <code>ingest.document</code>: uri <code>drive://&lt;id&gt;</code>, tag <code>drive</code>, Drive's modified time as the version. A file whose held version matches Drive's is counted as current and not exported. Sync covers the Docs, Sheets, Slides and text files you opened, changed or starred in the last 30 days, up to 500. The bar, the counts and the line per file are the run itself, not an estimate. The Index page lists <code>GET /api/v1/documents?tag=drive</code>.</p>
+  <p><b>Reading a file</b> asks Drive for it through the gateway: a Doc exported as Markdown (<code>drive.filesExport</code>), a Sheet read tab by tab (<code>sheets.spreadsheetsGet</code>, <code>sheets.spreadsheetsValuesBatchGet</code>) and set out as one table per tab, Slides exported as text, a text file downloaded. That is exactly the text the index stores. <b>Index state</b> compares the version the index holds (<code>ingest.status</code> for <code>drive://&lt;id&gt;</code>) with Drive's modified time. <b>Index now</b>, <b>Index this folder</b> and <b>Sync</b> run from this page, three files at a time, and store each file with <code>ingest.document</code>: uri <code>drive://&lt;id&gt;</code>, tag <code>drive</code>, Drive's modified time as the version. A file whose held version matches Drive's is counted as current and not exported. Sync covers the Docs, Sheets, Slides and text files you opened, changed or starred in the last 30 days, up to 500; it also runs by itself when you open this page, at most every 12 hours from one browser, and at your next visit if it was refused or cut short. The bar, the counts and the line per file are the run itself, not an estimate. The Index page lists <code>GET /api/v1/documents?tag=drive</code>.</p>
   <p><b>PDF and Office files</b> (Word, PowerPoint, Excel) are fetched from Drive as they are (<code>drive.filesGet</code> with <code>alt=media</code>) and handed to the document store, which converts them with docling, keeping headings and tables, so the index holds exactly what the converter read.</p>
   <p><b>Agreements.</b> When a file whose name or opening reads like a contract is indexed, its text as the store holds it is read once by the world's model (<code>ai.complete</code>) and recorded as a <code>DriveAgreement</code> (<code>repository.createEntry</code>): parties and counterparty, signatories and emails, kind, governing law, effective date, signed or draft, any non-compete and what it restricts, and key points. These are what the document says, not checked facts: a signature block left empty reads as unsigned even if a signed copy exists elsewhere. Each reading is kept; the views take the latest per file.</p>
   <pre>DriveAgreements — every agreement, newest first
@@ -172,7 +172,7 @@ ExecutedAgreementsByCounterparty — signed agreements counted per counterparty
 AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, by governing law, and the emails given
 (each starts: MATCH (x:DriveAgreement) WITH x.fileId AS f, max(x.readAt) AS at MATCH (a:DriveAgreement {fileId: f, readAt: at}))</pre>
   <h2>When it looks wrong</h2>
-  <p>"No matches" under the meaning lane with matches under Drive means the files are not indexed: index them, or run Sync. A file marked <b>changed since indexed</b> answers from its older text until it is indexed again. A PDF or Office file appears under meaning only once it is indexed; an agreement appears on the Agreements page only once its file is indexed. A search that fails says so in red: it is not the same as no results. If Google sign-in has lapsed, every lane that asks Drive fails until you sign in again.</p>
+  <p>"No matches" under the meaning lane with matches under Drive means the files are not indexed: index them, or run Sync. A file marked <b>changed since indexed</b> answers from its older text until it is indexed again. A PDF or Office file appears under meaning only once it is indexed; an agreement appears on the Agreements page only once its file is indexed. A search that fails says so in red: it is not the same as no results. If Google sign-in has lapsed, every lane that asks Drive fails until you sign in again, with the button shown there.</p>
   <h2>What made this possible</h2>
   <p>The page asks the world by view name when it opens; there is no backend of its own. Drive's files are a graph type reached by query, with the filters sent to Drive as Drive's own search terms, so "recent" and "starred" are one call each, never a scan. Meaning search runs inside the same query language as the live Drive search, over a store held to Drive by a tag applied inside the index, so other documents never crowd Drive's out of the top results.</p>
 </section>
@@ -227,18 +227,26 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
      can still read "connected" then, because the account is on record, so the page does not wait
      for it to say otherwise: wherever a call is refused it offers the sign-in, which comes back
      to this page. */
-  const AUTH_REFUSED = /AUTH_EXPIRED|AUTHORIZATION_REQUIRED|HTTP 401|UNAUTHENTICATED/;
+  /* The gateway's own 401 is this world's session, which signing in to Google does not mend. */
+  const AUTH_REFUSED = /AUTH_EXPIRED|AUTHORIZATION_REQUIRED|HTTP 401(?! — session expired)|UNAUTHENTICATED/;
   const SIGN_IN_AGAIN = '<button class="btn reauth">Sign in to Google again</button>';
   function driveFailure(e, lead = '') {
     const msg = (e && e.message) || String(e);
-    if (AUTH_REFUSED.test(msg)) return `<div class="notice bad"><b>Google wants you to sign in again</b>, so this is not an empty answer. ${SIGN_IN_AGAIN}</div>`;
+    if (AUTH_REFUSED.test(msg)) return `<div class="notice bad"><b>Google wants you to sign in again</b>${lead || ', so this is not an empty answer'}. ${SIGN_IN_AGAIN}</div>`;
     return `<div class="notice bad"><b>Drive did not answer</b>${lead}: ${escapeHtml(msg)}</div>`;
   }
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('.reauth');
     if (!b) return;
+    const signIn = '/api/v1/auth/oauth2/authorize/' + GOOGLE + '?returnTo=' + encodeURIComponent(location.pathname);
+    /* In a window of the Worlds desktop this page is framed, and Google's sign-in refuses to open in a frame. */
+    if (window.top !== window) {
+      window.open(signIn, '_blank');
+      b.outerHTML = '<span>Sign in in the new tab, then try again here.</span>';
+      return;
+    }
     b.disabled = true; b.textContent = 'Opening Google…';
-    location.href = '/api/v1/auth/oauth2/authorize/' + GOOGLE + '?returnTo=' + encodeURIComponent(location.pathname);
+    location.href = signIn;
   });
 
   async function getJson(url, init) {
@@ -296,11 +304,15 @@ AgreementsWith {party}, AgreementsByLaw {law}, AgreementContacts — by party, b
   }
 
   /* ---------- rows ---------- */
+  /* The words to mark in a passage: the ones searched for, not the framing words around them. */
+  const markWords = (q) => searchWords(q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+
   function highlight(text, q) {
-    const safe = escapeHtml(text || '');
-    const words = (q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    if (!words.length) return safe;
-    return safe.replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<mark>$1</mark>');
+    const words = markWords(q).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!words.length) return escapeHtml(text || '');
+    /* Split first, escape after: a search for "amp" must not cut an escaped "&" in two. */
+    return String(text || '').split(new RegExp('(' + words.join('|') + ')', 'gi'))
+      .map((part, i) => (i % 2 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part))).join('');
   }
 
   function rowHtml(r, i, q) {
@@ -523,7 +535,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
 
   /* ---------- extracts for live hits: the passage around the words, from the file itself ---------- */
   function extractAround(text, q) {
-    const words = (q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+    const words = markWords(q);
     const lower = text.toLowerCase();
     let at = -1;
     for (const w of words) { const i = lower.indexOf(w); if (i >= 0 && (at < 0 || i < at)) at = i; }
@@ -709,7 +721,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       document.querySelectorAll('[data-who]').forEach((b) => b.addEventListener('click', () => show(b.dataset.who)));
       if (by.length) show(by[0][0]);
     } catch (e) {
-      if (mine === searchSeq) document.getElementById('plane').innerHTML = `<span style="color:var(--bad)">Drive did not answer: ${escapeHtml(e.message)}</span>`;
+      if (mine === searchSeq) document.getElementById('plane').innerHTML = driveFailure(e);
     }
   }
 
@@ -726,20 +738,21 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
   /* The words a search is for. People type the way they speak ("documents with igor", "files
      about the lease"); the words lanes and Drive's own search look for every word given, so the
      framing words would have to appear in the file too. Meaning gets the whole sentence. A quoted
-     phrase is taken as typed. */
+     phrase is taken as typed, without its quotes. */
   const FRAMING = new Set(['document', 'documents', 'doc', 'docs', 'file', 'files', 'folder', 'folders',
     'with', 'about', 'regarding', 're', 'involving', 'mentioning', 'from', 'by', 'for', 'of', 'to', 'on', 'in',
     'the', 'a', 'an', 'my', 'our', 'all', 'any', 'some', 'show', 'me', 'find', 'get', 'list', 'and']);
   function searchWords(q) {
     const t = q.trim();
-    if (/^".*"$/.test(t)) return t.slice(1, -1);
-    const kept = t.split(/\s+/).filter((w) => !FRAMING.has(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
-    return kept.length ? kept.join(' ') : t;
+    const kept = (t.match(/["“”][^"“”]*["“”]|\S+/g) || [])
+      .filter((w) => /^["“”].*["“”]$/.test(w) || !FRAMING.has(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
+    return kept.join(' ').replace(/["“”]/g, ' ').replace(/\s+/g, ' ').trim() || t;
   }
   /* True when every search word is in the file's name: the strongest sign it is the file meant. */
   function nameHas(title, words) {
-    const name = String(title || '').toLowerCase();
-    const ws = words.toLowerCase().split(/\s+/).filter(Boolean);
+    /* One form for an accented letter: a Mac names a file with the letter and its accent apart. */
+    const name = String(title || '').normalize('NFC').toLowerCase();
+    const ws = words.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean);
     return ws.length > 0 && ws.every((w) => name.includes(w));
   }
 
@@ -781,16 +794,16 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
        files that have the words, the bar for a meaning-only neighbour is higher. */
     const anyWords = out.some((m) => m.lanes.some((l) => l !== 'meaning'));
     const bar = anyWords ? BESIDE_WORDS : WEAK_MEANING;
-    for (const m of out) m.weak = m.lanes.length === 1 && m.lanes[0] === 'meaning' && (m.meaningScore ?? 0) < bar;
+    for (const m of out) m.weak = !m.named && m.lanes.length === 1 && m.lanes[0] === 'meaning' && (m.meaningScore ?? 0) < bar;
     return out;
   }
 
   async function runSearch(q) {
     const results = document.getElementById('results');
     const status = document.getElementById('lanes');
-    if (!q) { results.innerHTML = ''; status.textContent = ''; lastQuery = ''; lastResults = null; return; }
     const mine = ++searchSeq;
     if (searchAbort) searchAbort.abort();
+    if (!q) { results.innerHTML = ''; status.textContent = ''; lastQuery = ''; lastResults = null; return; }
     searchAbort = new AbortController();
     const signal = searchAbort.signal;
     status.textContent = 'Searching the index and Drive…';
@@ -801,11 +814,12 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       view('FileSearchWords', { q: terms }, signal),
       view('FileSearchLive', { q: terms }, signal),
     ]);
-    if (mine !== searchSeq) return;
+    if (mine !== searchSeq || signal.aborted) return;
     const [m, w, l] = settled.map((s) => (s.status === 'fulfilled' ? s.value.rows : null));
     const failed = settled.map((s, i) => (s.status === 'rejected' ? ['the index (meaning)', 'the index (words)', 'the live search'][i] + ': ' + (s.reason && s.reason.message) : null)).filter(Boolean);
     const producerErrors = (settled[2].status === 'fulfilled' ? settled[2].value.warnings : []).filter((w) => /PRODUCER_ERROR/.test(w));
     const authRefused = producerErrors.some((w) => /drive/i.test(w) && /AUTH/.test(w)) || failed.some((f) => AUTH_REFUSED.test(f));
+    const unanswered = failed.filter((f) => !AUTH_REFUSED.test(f));
     const unreachable = producerErrors.filter((w) => !(/drive/i.test(w) && /AUTH/.test(w))).map((w) => w.replace(/^PRODUCER_ERROR:\s*/, '').slice(0, 160));
     const merged = merge(m || [], w || [], l || [], terms);
     lastQuery = q; lastResults = merged;
@@ -813,10 +827,10 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
     status.innerHTML = `${merged.length} file${merged.length === 1 ? '' : 's'} in ${ms} ms · Drive search ${l ? l.length : '—'} · index, has the words ${w ? w.length : '—'} · index, similar in meaning ${m ? m.length : '—'}`;
     let notes = '';
     if (authRefused) notes += `<div class="notice bad"><b>Google wants you to sign in again</b>, so Drive itself was not searched; these are only what the index holds. ${SIGN_IN_AGAIN}</div>`;
-    if (terms !== q.trim()) notes += `<div class="meta">Looking for the words <b>${escapeHtml(terms)}</b>; meaning reads the whole of “${escapeHtml(q)}”.</div>`;
-    if (failed.length && !authRefused) notes += `<div class="notice bad"><b>Not every lane answered</b>, so this list may be missing files. ${failed.map(escapeHtml).join('; ')}</div>`;
+    if (terms !== q.trim()) notes += `<div class="lanes">Looking for the words <b>${escapeHtml(terms)}</b>; meaning reads the whole of “${escapeHtml(q)}”.</div>`;
+    if (unanswered.length) notes += `<div class="notice bad"><b>Not every lane answered</b>, so this list may be missing files. ${unanswered.map(escapeHtml).join('; ')}</div>`;
     if (unreachable.length) notes += `<div class="notice"><b>Partly searched:</b> ${[...new Set(unreachable)].map(escapeHtml).join('; ')}. Everything else answered.</div>`;
-    else if (merged.length === 0) notes += `<div class="notice"><b>No file matches “${escapeHtml(q)}”</b> in the index or in Drive's own search.</div>`;
+    else if (merged.length === 0) notes += `<div class="notice"><b>No file matches “${escapeHtml(q)}”</b> ${authRefused || failed.length ? 'in what was searched' : "in the index or in Drive's own search"}.</div>`;
     else if (merged.every((r) => r.weak)) notes += `<div class="notice"><b>Nothing closely matches “${escapeHtml(q)}”.</b> No file has the words, and the nearest by meaning score under ${WEAK_MEANING}; they are folded away below, with their scores.</div>`;
     else if (m && m.length === 0 && l && l.length > 0 && held.size === 0) notes += `<div class="notice">Nothing is indexed yet, so only Drive's word search answered. <a href="#" id="goindex">Index your recent files</a> to search them by meaning.</div>`;
     resultView = { sort: 'relevance', kind: '', owner: '' };
@@ -897,7 +911,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       <div class="hint">Files whose name or text has the words come first, then files similar in meaning · <kbd>/</kbd> search · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>o</kbd> open in Drive</div>
       <details class="ask" id="askBox"${askOpen ? ' open' : ''}><summary>Ask a question about your files</summary>
         <div class="notice warn"><b>Answers here may not be right.</b> They come from this appliance's own model, which is small: it can miss files, misread them, or answer a different question. Each answer shows the rows it came from and how it found them, so check those. For questions that need reading across many documents, use <b>Claude connected to this appliance</b>: add <code id="mcpUrl"></code> as a connector in Claude. <button class="btn ghost" id="copyMcp">Copy</button></div>
-        <div class="search"><input id="ask" type="search" placeholder="“Which contractor agreements have a non-compete?”" autocomplete="off"></div>
+        <div class="search"><input id="ask" type="search" aria-label="Your question" placeholder="“Which contractor agreements have a non-compete?”" autocomplete="off"></div>
         <div id="answer"></div>
       </details>
       <div class="saved" id="saved"></div>
@@ -1079,8 +1093,9 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
     if (f.mimeType === MIME.doc) return capText(await exportAs(f.fileId, ['text/markdown', 'text/plain']), title);
     if (f.mimeType === MIME.slides) return capText(`# ${title}\n\n` + await exportAs(f.fileId, ['text/plain']), title);
     if (f.mimeType === MIME.sheet) {
-      const meta = await gateway.sheets.spreadsheetsGet({ spreadsheetId: f.fileId, fields: 'sheets(properties(title,hidden))' });
-      const tabs = (meta.sheets || []).map((x) => x.properties || {}).filter((p) => p.title && !p.hidden).map((p) => p.title);
+      const meta = await gateway.sheets.spreadsheetsGet({ spreadsheetId: f.fileId, fields: 'sheets(properties(title,hidden,sheetType))' });
+      /* An OBJECT tab is a chart on its own: it has no cells, and asking for them fails the whole file. */
+      const tabs = (meta.sheets || []).map((x) => x.properties || {}).filter((p) => p.title && !p.hidden && p.sheetType !== 'OBJECT').map((p) => p.title);
       if (!tabs.length) return { markdown: `# ${title}\n\n(no visible tabs)`, truncated: false };
       /* One call per tab: `ranges` carries a single range, and a list would reach Google as one unreadable value. */
       const sections = [];
@@ -1091,7 +1106,7 @@ Rows (JSON): ${JSON.stringify(rows.slice(0, 40)).slice(0, 20000)}`;
       }
       return capText([`# ${title}`, ...sections].join('\n\n'), title);
     }
-    if (TEXT_MIMES.includes(f.mimeType)) return capText(asText(await gateway.drive.filesGet({ fileId: f.fileId, alt: 'media' })), title);
+    if (TEXT_MIMES.includes(f.mimeType)) return capText(asText(await gateway.drive.filesGet({ fileId: f.fileId, alt: 'media', supportsAllDrives: true })), title);
     throw new Error('this kind of file is not read as text yet');
   }
 
@@ -1248,6 +1263,7 @@ ${text.slice(0, 60000)}`;
   const RUN_LOG_KEPT = 300;
 
   function runPanelHtml(run) {
+    if (run.failure) return `<div class="progress" id="prog" data-run="${run.id}"><b>${escapeHtml(run.label)}</b>${driveFailure(run.failure, ', so nothing was indexed')}</div>`;
     return `<div class="progress${run.finished && !run.stop ? ' done' : ''}" id="prog" data-run="${run.id}">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>${escapeHtml(run.label)}</b>${run.finished ? '' : '<button class="btn ghost" id="stopRun">Stop</button>'}</div>
         <div class="track"><div class="fill" id="pfill"></div></div>
@@ -1277,7 +1293,12 @@ ${text.slice(0, 60000)}`;
     const left = c.total - c.done;
     const eta = !run.finished && rate && left ? `about ${Math.max(1, Math.ceil((rate * left) / 60))} min left` : '';
     const bar = document.getElementById('runbar');
-    if (bar) {
+    if (bar && run === lastRun && run.failure) {
+      bar.hidden = false;
+      bar.classList.remove('done');
+      bar.innerHTML = `<div class="rtitle">Nothing was indexed</div>
+        <div class="rmeta">${AUTH_REFUSED.test(run.failure.message) ? 'Google wants you to sign in again' : 'Drive did not list the files'}</div>`;
+    } else if (bar && run === lastRun) {
       bar.hidden = false;
       bar.classList.toggle('done', !!run.finished);
       bar.innerHTML = `<div class="rtitle">${run.finished ? (run.stop ? 'Indexing stopped' : 'Indexing done') : 'Indexing…'}</div>
@@ -1286,6 +1307,7 @@ ${text.slice(0, 60000)}`;
     }
     const el = document.getElementById('prog');
     if (!el || el.dataset.run !== String(run.id)) return;
+    if (run.failure) { el.outerHTML = runPanelHtml(run); return; }
     el.classList.toggle('done', !!run.finished && !run.stop);
     document.getElementById('pfill').style.width = pct + '%';
     document.getElementById('pcounts').innerHTML = `<span><b>${c.done}</b> of ${c.total}</span><span><b>${c.indexed}</b> indexed</span><span><b>${c.current}</b> already current</span>${c.agreements ? `<span><b>${c.agreements}</b> agreements read</span>` : ''}${c.failed ? `<span style="color:var(--bad)"><b>${c.failed}</b> failed</span>` : ''}<span>${Math.round(secs)} s${eta ? ' · ' + eta : ''}</span>`;
@@ -1312,9 +1334,10 @@ ${text.slice(0, 60000)}`;
     };
     let files;
     try { files = await listing(); } catch (e) {
-      run.finished = true; run.ended = performance.now();
-      paint('The files were not listed: ' + e.message);
-      activeRun = null; return;
+      run.finished = true; run.ended = performance.now(); run.failure = e;
+      paint();
+      if (activeRun === run) activeRun = null;
+      return;
     }
     c.total = files.length;
     paint(files.length ? `${files.length} files to check` : 'No readable files here.');
@@ -1396,7 +1419,7 @@ ${text.slice(0, 60000)}`;
       <h2>Index</h2>
       <div id="runHost"></div>
       <div class="stats" id="coverage"></div>
-      <p class="meta" style="font-size:13px">Indexed files are searched by meaning, with the passage that matched. Everything else in Drive is still found by Drive's own word search. Sync indexes the Docs, Sheets, Slides and text files you opened, changed or starred in the last 30 days; open a folder to index all of it.</p>
+      <p class="meta" style="font-size:13px">Indexed files are searched by meaning, with the passage that matched. Everything else in Drive is still found by Drive's own word search. Sync indexes the Docs, Sheets, Slides and text files you opened, changed or starred in the last 30 days; open a folder to index all of it. This also runs by itself when you open Drive here, at most every 12 hours.</p>
       <h2 style="margin-top:4px">Google Drive</h2>
       <div class="state"><button class="btn" id="sync">Sync recent Drive files</button></div><div id="syncRun"></div>
       <h2 style="margin-top:14px">Your folders</h2>
@@ -1428,7 +1451,7 @@ ${text.slice(0, 60000)}`;
       const current = recent.filter((f) => { const h = held.get(f.uri); return h && (!h.sourceModifiedAt || h.sourceModifiedAt === f.modifiedTime); }).length;
       box.innerHTML = base + `<div class="stat"><b>${current} of ${recent.length}${recent.length >= 500 ? '+' : ''}</b><span>Drive files you used in the last 30 days are indexed${current < recent.length && !activeRun ? ' · Sync reads the rest' : ''}</span></div>`;
     } catch (e) {
-      if (document.body.contains(box)) box.innerHTML = base + `<div class="stat"><b>?</b><span>Drive did not list your recent files: ${escapeHtml(e.message)}</span></div>`;
+      if (document.body.contains(box)) box.innerHTML = base + `<div class="stat"><b>?</b><span>Drive did not list your recent files: ${AUTH_REFUSED.test(e.message) ? 'Google wants you to sign in again' : escapeHtml(e.message)}</span></div>`;
     }
   }
 
@@ -1470,8 +1493,8 @@ ${text.slice(0, 60000)}`;
       f = { store: 'drive', uri: 'drive://' + m.id, fileId: m.id, name: m.name, mimeType: m.mimeType, modifiedTime: m.modifiedTime, ownedByMe: m.ownedByMe, ownerEmail: m.owners && m.owners[0] && m.owners[0].emailAddress };
     } catch (e) {
       if (mine !== previewSeq) return;
-      document.getElementById('pstate').innerHTML = `<span style="color:var(--bad)">Drive did not answer for this file: ${escapeHtml(e.message)}</span>`;
-      document.getElementById('pdoc').innerHTML = '';
+      document.getElementById('pstate').textContent = '';
+      document.getElementById('pdoc').innerHTML = driveFailure(e, ', so this file was not read');
       return;
     }
     if (mine !== previewSeq) return;
@@ -1672,8 +1695,8 @@ ${text.slice(0, 60000)}`;
     show('search');
   }
 
-  /* The files someone uses are indexed without their asking, at most twice a day from this
-     browser: a search by meaning answers from whatever the index holds, and an index nobody filled
+  /* The files someone uses are indexed without their asking, at most every 12 hours from this
+     browser, and again at the next visit when a run was refused or cut short: a search by meaning answers from whatever the index holds, and an index nobody filled
      answers with the wrong files. The run is the Index page's own Sync, so that page shows its
      progress when opened; unchanged files cost one check each. */
   const AUTO_SYNC_KEY = 'drive.autoSyncAt';
@@ -1681,15 +1704,17 @@ ${text.slice(0, 60000)}`;
   function autoSync() {
     let last = 0;
     try { last = Number(localStorage.getItem(AUTO_SYNC_KEY)) || 0; } catch (_) { /* storage unavailable: sync this visit */ }
-    if (activeRun || Date.now() - last < AUTO_SYNC_EVERY_MS) return;
+    const since = Date.now() - last;   // below 0 when the clock was set back
+    if (activeRun || (since >= 0 && since < AUTO_SYNC_EVERY_MS)) return;
     try { localStorage.setItem(AUTO_SYNC_KEY, String(Date.now())); } catch (_) { /* nothing kept */ }
     document.getElementById('indexCount').textContent = 'syncing';
-    runIndexing(document.createElement('div'), 'Indexing what you opened, changed or starred in the last 30 days (started on its own)', () => listFiles(workingSet(30), 500).catch((e) => {
-      /* Nothing was synced, so the next visit tries again: most often the one after signing in to Google again. */
-      try { localStorage.removeItem(AUTO_SYNC_KEY); } catch (_) { /* nothing kept */ }
-      loadHeld();
-      throw e;
-    }));
+    runIndexing(document.createElement('div'), 'Indexing what you opened, changed or starred in the last 30 days (started on its own)', () => listFiles(workingSet(30), 500)).then(() => {
+      if (run.failure) loadHeld();
+      if (run.failure || (run.stop && run !== lastRun)) syncNextTime();
+    });
+    const run = lastRun;
+    const syncNextTime = () => { try { localStorage.removeItem(AUTO_SYNC_KEY); } catch (_) { /* nothing kept */ } };
+    addEventListener('pagehide', () => { if (!run.finished) syncNextTime(); });
   }
 
   (async () => {
